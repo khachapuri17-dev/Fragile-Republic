@@ -133,9 +133,8 @@ test('private ministers persist hidden loyalty and consultations are limited by 
 test('cabinet obstruction has financial consequences and low private loyalty can generate a leak',()=>{
  const s=E.initial(),normal=E.economy(s).revenue;s.politics.ministers[2].loyalty=10;assert.ok(E.economy(s).revenue<normal);for(let i=0;i<6;i++)E.tick(s);assert.ok(s.history.some(h=>h.title==='A cabinet memorandum reaches the press.'));assert.equal(s.politics.lastIntrigue,6);
 });
-test('palace coup requires sustained faction disloyalty, military influence, and cabinet complicity',()=>{
- const s=E.initial();s.politics.factions[0].loyalty=1;s.politics.factions[0].influence=35;s.politics.factions[1].influence=13;s.politics.ministers[0].loyalty=1;E.tick(s);E.tick(s);assert.equal(s.politics.junta,false);E.tick(s);assert.equal(s.politics.junta,true);assert.equal(E.classify(s),'Military Junta');assert.equal(s.result,null);assert.equal(s.politics.election.next,null);assert.equal(s.politics.election.suspendedAt,3);assert.doesNotThrow(()=>E.validate(envelope(s)));
- const loyal=E.initial();loyal.politics.factions[0].loyalty=1;loyal.politics.factions[0].influence=35;loyal.politics.ministers[0].loyalty=90;for(let i=0;i<4;i++)E.tick(loyal);assert.equal(loyal.politics.junta,false);
+test('a hostile command now builds a warned conspiracy and Coup Night, not an automatic junta',()=>{
+ const s=E.initial();s.politics.factions[0].loyalty=1;s.politics.factions[0].influence=35;s.politics.factions[1].influence=13;s.politics.ministers[0].loyalty=1;for(let i=0;i<10&&!s.coup.night;i++)E.tick(s);assert.equal(s.politics.junta,false);assert.ok(s.coup.night);assert.equal(s.coup.night.stage,0);assert.ok(s.coup.intel.length>=2);assert.equal(E.tick(s).advanced,false);assert.doesNotThrow(()=>E.validate(envelope(s)));
 });
 test('faction fragmentation lowers coalition confidence and gridlock reduces real policy delivery',()=>{
  const a=E.initial(),b=E.initial();const before=E.coalition(a);a.politics.factions[3].split=70;assert.ok(E.coalition(a)<before);
@@ -156,4 +155,94 @@ test('suspended elections cannot qualify as a democratic or federal regime despi
 });
 test('an imported electoral loss cannot be erased to keep the defeated government playable',()=>{
  const s=electionState();s.regions.forEach(r=>r.support=5);E.resolveElection(s,'fair');const input=envelope(s);input.state.result=null;assert.throws(()=>E.validate(input));
+});
+
+function forceNight(s=E.initial(),body='military'){
+ const i=body==='military'?0:1,other=i===0?1:0;s.politics.factions[i].loyalty=1;s.politics.factions[other].influence-=35-s.politics.factions[i].influence;s.politics.factions[i].influence=35;s.politics.ministers[i].loyalty=10;s.coup.plots[i].progress=99;E.tick(s);assert.ok(s.coup.night);return s;
+}
+function warBounds(s){for(let i=0;i<12;i++){const f=s.war.fronts[i];assert.ok(Math.abs(E.movementTotal(f)-s.regions[i].insurgents)<.01);for(const m of E.MOVEMENTS)assert.ok(f.strengths[m.id]>=0&&f.strengths[m.id]<=100);assert.ok(f.civilianHarm>=0&&f.civilianHarm<=100);assert.ok(f.militiaPower>=0&&f.militiaPower<=100);}for(const u of s.war.units)assert.ok(u.readiness>=0&&u.readiness<=100);}
+
+test('regional insurgent strength is split among distinct movements, with eight finite formations',()=>{
+ const s=E.initial();assert.equal(E.MOVEMENTS.length,3);assert.equal(s.war.fronts.length,12);assert.equal(s.war.units.length,8);for(const type of ['army','interior','militia'])assert.ok(E.FORMATIONS.some(f=>f.type===type));assert.ok(s.war.fronts.some(f=>f.strengths.mountain>0));assert.ok(s.war.fronts.some(f=>f.strengths.rural>0));assert.ok(s.war.fronts.every(f=>f.strengths.remnants===0));warBounds(s);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('both high-influence military and Interior factions can initiate hidden plots with warnings',()=>{
+ for(const body of ['military','interior']){const s=E.initial(),i=body==='military'?0:1;s.politics.factions[i].loyalty=5;s.politics.ministers[i].loyalty=10;for(let k=0;k<10&&!s.coup.night;k++)E.tick(s);assert.ok(s.coup.intel.some(n=>n.sponsor===body));assert.ok(s.coup.night);assert.equal(s.coup.night.sponsor,body);assert.equal(s.politics.junta,false);assert.doesNotThrow(()=>E.validate(envelope(s)));}
+ const safe=E.initial();safe.politics.factions[0].loyalty=1;safe.politics.factions[0].influence=10;safe.politics.factions[1].influence=38;for(let i=0;i<4;i++)E.tick(safe);assert.equal(safe.coup.plots[0].progress,0);
+});
+test('intelligence responses change the hidden plot, have trade-offs, and enforce a two-month cooldown',()=>{
+ const s=E.initial();s.politics.factions[0].loyalty=25;s.coup.plots[0].progress=60;const before=s.treasury;E.counterCoup(s,'military','budget');assert.equal(s.treasury,before-14);assert.equal(s.coup.plots[0].progress,38);assert.equal(s.politics.factions[0].loyalty,39);assert.equal(s.war.budgetPledges,1);assert.ok(E.economy(s).fieldUpkeep>=.2);assert.throws(()=>E.counterCoup(s,'military','purge'));E.tick(s);E.tick(s);const readiness=s.war.units[0].readiness,judiciary=s.politics.pillars.judiciary;E.counterCoup(s,'military','purge');assert.ok(s.war.units[0].readiness<readiness);assert.ok(s.politics.pillars.judiciary<judiciary);assert.ok(s.politics.factions[0].split>0);
+});
+test('a free civilian response remains possible in a deficit and a weak crowd mobilisation can hurt civilians',()=>{
+ const s=E.initial();s.treasury=-1;s.regions.forEach(r=>r.support=20);E.counterCoup(s,'interior','crowds');assert.ok(s.war.fronts.find(f=>f.id==='capital').civilianHarm>0);assert.equal(s.treasury,-1);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('Coup Night has exactly three stages, freezes all normal commands, and checkpoints each stage shape',()=>{
+ const s=forceNight();assert.equal(s.coup.night.stage,0);const before=JSON.stringify(s);assert.equal(E.tick(s).advanced,false);assert.equal(JSON.stringify(s),before);assert.throws(()=>E.buy(s,'water'));assert.throws(()=>E.deploy(s,'army1','capital'));assert.throws(()=>E.consultMinister(s,'defense'));assert.throws(()=>E.politicalAction(s,'compact'));assert.throws(()=>E.counterCoup(s,'military','budget'));
+ E.chooseCoup(s,'broadcast',0);assert.equal(s.coup.night.stage,1);assert.doesNotThrow(()=>E.validate(envelope(s)));assert.throws(()=>E.chooseCoup(s,'broadcast',0));E.chooseCoup(s,'constitutionalPact',1);assert.equal(s.coup.night.stage,2);assert.doesNotThrow(()=>E.validate(envelope(s)));E.chooseCoup(s,'civilianDawn',2);assert.equal(s.coup.night,null);assert.equal(s.coup.history.length,1);assert.equal(s.coup.history[0].decisions.length,3);assert.throws(()=>E.chooseCoup(s,'civilianDawn',2));assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('civilian survival, tutelary settlement, provincial civil war, and overthrow are distinct coup outcomes',()=>{
+ for(const outcome of ['repelled','settlement','civilwar','overthrown']){const s=forceNight();if(outcome==='repelled'){s.coup.night.authority=65;s.coup.night.force=60;}if(outcome==='overthrown'){s.coup.night.authority=0;s.coup.night.force=0;s.coup.night.initiative=100;}
+ E.chooseCoup(s,outcome==='settlement'?'mediation':'broadcast',0);E.chooseCoup(s,outcome==='settlement'?'supervision':'constitutionalPact',1);const last=E.chooseCoup(s,outcome==='settlement'?'negotiatedDawn':outcome==='civilwar'?'provincialDawn':'civilianDawn',2);assert.equal(last.outcome,outcome);
+ if(outcome==='repelled'){assert.equal(s.result,null);assert.ok(s.war.fronts.some(f=>f.strengths.remnants>0));}
+ if(outcome==='settlement'){assert.equal(s.result,null);assert.equal(s.politics.junta,true);assert.equal(s.politics.election.suspended,true);}
+ if(outcome==='civilwar'){assert.equal(s.result,null);assert.equal(s.war.fronts.find(f=>f.id==='capital').capital,'remnants');assert.equal(s.regions.find(r=>r.id==='capital').control,20);}
+ if(outcome==='overthrown')assert.equal(s.result,'coupDefeat');warBounds(s);assert.doesNotThrow(()=>E.validate(envelope(s)));}
+});
+test('Interior-led coups can end in security tutelage without falsely declaring a military junta',()=>{
+ const s=forceNight(E.initial(),'interior');E.chooseCoup(s,'mediation',0);E.chooseCoup(s,'supervision',1);E.chooseCoup(s,'negotiatedDawn',2);assert.equal(s.politics.junta,false);assert.equal(s.politics.election.suspended,true);assert.equal(s.coup.history[0].sponsor,'interior');assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('using the Interior command during its own putsch is a real adverse choice',()=>{
+ const s=forceNight(E.initial(),'interior'),before=s.coup.night.force;E.chooseCoup(s,'securityCommand',0);assert.equal(s.coup.night.force,before-10);
+});
+test('free Coup Night choices never deadlock an insolvent government',()=>{
+ const s=forceNight();s.treasury=-20;E.chooseCoup(s,'mediation',0);E.chooseCoup(s,'supervision',1);E.chooseCoup(s,'negotiatedDawn',2);assert.equal(s.treasury,-20);assert.equal(s.coup.history[0].outcome,'settlement');
+});
+test('a simultaneous election and coup prioritises survival but preserves a pending civilian vote',()=>{
+ const s=E.initial();s.month=47;forceNight(s);assert.equal(s.month,48);assert.equal(s.politics.election.pending,true);assert.throws(()=>E.resolveElection(s,'fair'));s.coup.night.authority=90;s.coup.night.force=90;E.chooseCoup(s,'broadcast',0);E.chooseCoup(s,'constitutionalPact',1);E.chooseCoup(s,'civilianDawn',2);assert.equal(s.politics.election.pending,true);assert.equal(E.tick(s).blocked,'election');assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('formations need time and funds to deploy, cannot teleport, and can be recalled while insolvent',()=>{
+ const s=E.initial();const order=E.deploy(s,'army1','highlands');assert.equal(order.eta,2);assert.equal(s.war.units[0].region,null);assert.equal(s.treasury,134);assert.ok(E.economy(s).fieldUpkeep>=.6);assert.throws(()=>E.deploy(s,'army1','capital'));E.tick(s);assert.equal(s.war.units[0].eta,1);assert.equal(s.war.units[0].region,null);E.tick(s);assert.equal(s.war.units[0].region,'highlands');s.treasury=-1;E.deploy(s,'army1',null);E.tick(s);assert.equal(s.war.units[0].region,null);assert.equal(s.war.units[0].eta,0);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('army and Interior deployments suppress movements but have different civilian and institutional costs',()=>{
+ const army=E.initial(),interior=E.initial(),plain=E.initial();E.deploy(army,'army1','heartland');E.deploy(interior,'interior1','heartland');for(let i=0;i<8;i++){E.tick(army);E.tick(interior);E.tick(plain);}const idx=E.REGIONS.findIndex(r=>r.id==='heartland');assert.ok(army.regions[idx].insurgents<plain.regions[idx].insurgents);assert.ok(interior.regions[idx].insurgents<plain.regions[idx].insurgents);assert.ok(interior.war.fronts[idx].civilianHarm>army.war.fronts[idx].civilianHarm);assert.ok(interior.politics.pillars.judiciary<plain.politics.pillars.judiciary);warBounds(army);warBounds(interior);
+});
+test('militia protection creates persistent autonomous power, shadow taxation, and possible warlords',()=>{
+ const s=E.initial();s.treasury=10000;E.deploy(s,'militia1','highlands');for(let i=0;i<18;i++)E.tick(s);const index=E.REGIONS.findIndex(r=>r.id==='highlands'),power=s.war.fronts[index].militiaPower;assert.ok(power>10);E.deploy(s,'militia1',null);E.tick(s);assert.ok(s.war.fronts[index].militiaPower>power-1);
+ s.war.fronts[index].militiaPower=80;s.regions[index].control=30;s.regions[index].insurgents=10;E.tick(s);assert.equal(s.war.fronts[index].capital,'militia');assert.ok(s.war.events.some(e=>e.type==='warlord'));assert.ok(E.economy(s).shadowTax>0);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('high grievance and weak control spawn named fronts and capitals can fall and later return',()=>{
+ const s=E.initial(),i=E.REGIONS.findIndex(r=>r.id==='highlands');s.regions[i].insurgents=0;s.regions[i].grievance=85;s.regions[i].control=20;E.tick(s);assert.ok(s.war.fronts[i].strengths.mountain>=5);assert.ok(s.war.events.some(e=>e.type==='spawn'&&e.region==='highlands'));
+ s.regions[i].insurgents=95;E.tick(s);assert.equal(s.war.fronts[i].capital,'mountain');assert.ok(s.war.events.some(e=>e.type==='capture'));assert.ok(E.economy(s).shadowTax>0);
+ s.regions[i].control=75;s.regions[i].insurgents=5;s.war.fronts[i].militiaPower=0;E.tick(s);assert.equal(s.war.fronts[i].capital,'government');assert.ok(s.war.events.some(e=>e.type==='recapture'));warBounds(s);
+});
+test('ideological rivals clash, tax populations, and can establish adjacent provincial networks',()=>{
+ const s=E.initial(),i=E.REGIONS.findIndex(r=>r.id==='highlands'),j=E.REGIONS[i].neighbors[0];s.month=3;s.regions[i].insurgents=80;s.regions[i].grievance=85;s.regions[i].control=20;s.war.fronts[i].strengths={mountain:42,rural:38,remnants:0};E.tick(s);assert.ok(s.war.events.some(e=>e.type==='clash'));
+ s.month=5;s.regions[i].insurgents=90;s.war.fronts[i].strengths={mountain:80,rural:10,remnants:0};s.regions[j].grievance=80;s.regions[j].control=35;s.regions[j].insurgents=10;s.war.fronts[j].strengths={mountain:0,rural:10,remnants:0};E.tick(s);assert.ok(s.war.events.some(e=>e.type==='tax'));assert.ok(s.war.events.some(e=>e.type==='spread'));warBounds(s);
+});
+test('ambushes are seeded, persist in the battle ledger, and damage formation readiness',()=>{
+ const s=E.initial(),i=E.REGIONS.findIndex(r=>r.id==='highlands');s.treasury=10000;s.politics.election.suspended=true;s.politics.election.suspendedAt=0;s.politics.election.next=null;E.deploy(s,'interior1','highlands');let hit=false;for(let k=0;k<45&&!s.result;k++){s.regions[i].insurgents=90;s.regions[i].grievance=85;s.regions[i].control=25;E.tick(s);if(s.war.events.some(e=>e.type==='ambush'&&e.region==='highlands')){hit=true;break;}}assert.equal(hit,true);assert.ok(s.war.units.find(u=>u.id==='interior1').readiness<90);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('mid-stage coups and deployed fronts export/import deterministically',()=>{
+ const s=E.initial();E.deploy(s,'army1','highlands');forceNight(s);E.chooseCoup(s,'mediation',0);const restored=E.validate(envelope(s));assert.deepEqual(copy(restored),copy(s));E.chooseCoup(s,'supervision',1);E.chooseCoup(restored,'supervision',1);E.chooseCoup(s,'negotiatedDawn',2);E.chooseCoup(restored,'negotiatedDawn',2);for(let i=0;i<20;i++){E.tick(s);E.tick(restored);}assert.deepEqual(copy(restored),copy(s));warBounds(s);
+});
+test('version-2 political saves retain loyalties and movements inherit exact aggregate strengths',()=>{
+ const s=E.initial();s.politics.ministers[0].loyalty=33;s.politics.factions[3].split=35;const old=envelope(s);old.version=2;delete old.state.war;delete old.state.coup;const restored=E.validate(old);assert.equal(restored.politics.ministers[0].loyalty,33);assert.equal(restored.politics.factions[3].split,35);assert.ok(restored.war.units.every(u=>u.region===null));assert.equal(restored.coup.night,null);warBounds(restored);
+});
+test('malformed survival saves reject unknown movements, fake armies, inconsistent strength, stages and histories',()=>{
+ const mutations=[x=>delete x.state.war,x=>delete x.state.coup,x=>x.state.war.fronts[0].strengths.evil=5,x=>x.state.war.fronts[0].strengths.rural=100,x=>x.state.war.fronts[0].capital='foreign-code',x=>x.state.war.units[0].target='unknown',x=>x.state.war.units[0].eta=10,x=>x.state.war.units[0].readiness=101,x=>x.state.coup.plots[0].progress=101,x=>x.state.coup.history.push({month:0,sponsor:'military',outcome:'overthrown',decisions:['broadcast','constitutionalPact','civilianDawn'],danger:10})];for(const mutate of mutations){const input=envelope(E.initial());mutate(input);assert.throws(()=>E.validate(input));}
+ const input=envelope(forceNight());input.state.coup.night.stage=2;assert.throws(()=>E.validate(input));
+});
+test('prolonged paramilitary deployment generates visible human-rights field reports',()=>{
+ const s=E.initial();s.treasury=10000;E.deploy(s,'interior1','highlands');E.deploy(s,'interior2','highlands');for(let i=0;i<18;i++){s.regions[7].insurgents=90;E.tick(s);}assert.ok(s.war.events.some(e=>e.type==='abuse'));assert.ok(s.war.fronts[7].civilianHarm>5);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('mixed political, military and crisis decisions remain serialisable throughout seeded campaigns',()=>{
+ let seed=991;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ for(let campaign=0;campaign<8;campaign++){const s=E.initial();s.treasury=600;for(let i=0;i<150&&!s.result;i++){
+  if(s.coup.night){const n=s.coup.night;E.chooseCoup(s,['mediation','supervision','negotiatedDawn'][n.stage],n.stage);}
+  else if(s.politics.election.pending)E.resolveElection(s,random()<.4?'fair':'media');
+  else{if(random()<.25){const choices=E.POLICIES.filter(p=>!s.projects.some(x=>x.id===p.id)&&E.unlocked(s,p)&&E.cost(s,p)<=s.treasury);if(choices.length)E.buy(s,choices[Math.floor(random()*choices.length)].id);}if(random()<.2){const u=s.war.units[Math.floor(random()*8)];try{E.deploy(s,u.id,random()<.2?null:E.REGIONS[Math.floor(random()*12)].id);}catch(e){}}if(random()<.06){try{E.counterCoup(s,random()<.5?'military':'interior',['budget','purge','crowds','inquiry'][Math.floor(random()*4)]);}catch(e){}}E.tick(s);}
+  warBounds(s);politicalBounds(s);assert.doesNotThrow(()=>E.validate(envelope(s)));
+ }}
+});
+test('legacy political junta saves migrate without fabricating a new coup or erasing the ruling order',()=>{
+ const s=E.initial();E.politicalAction(s,'arbitration');const old=envelope(s);old.version=2;old.state.politics.coupMonths=2;delete old.state.war;delete old.state.coup;const restored=E.validate(old);assert.equal(restored.politics.junta,true);assert.equal(restored.politics.election.suspended,true);assert.equal(restored.coup.history.length,0);assert.equal(restored.coup.night,null);assert.ok(restored.war.fronts.every(f=>f.capital==='government'));
 });
