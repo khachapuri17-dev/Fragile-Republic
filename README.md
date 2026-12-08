@@ -1,74 +1,115 @@
 # Fragile Republic
 
-A single-file political survival game about domestic power, coups, multi-faction civil wars, democratization, and foreign proxy interference. Hold the fictional Republic of Valdoria together through the first hundred days: **20 turns, six indicators, three policies per crisis**.
+A self-contained, dark-mode political and counter-insurgency strategy simulator. Govern the fictional post-authoritarian Republic of Valdoria for **180 monthly ticks, January 1995 through December 2009**.
+
+The setting draws on the institutional and regional challenges of 1990s transitions in Eastern Europe, Latin America, and Sub-Saharan Africa. Valdoria, its communities, and its geography are fictional; demographic identities do not determine insurgent recruitment.
 
 ## Play
 
-Open `index.html` in a modern browser. No dependencies, build step, external fonts, or backend are required. For a local web preview:
+Open **`index.html`** in a modern browser. Everything—HTML, CSS, SVG, and JavaScript—is in that file. No API key, network connection, dependencies, or build step is required.
+
+For a local or Arena preview:
 
 ```sh
 python -m http.server 3000 --bind 0.0.0.0
 ```
 
-Then open `http://localhost:3000`. The game starts offline and saves progress in this browser when local storage is available. **New Republic** resets the campaign. The **Field Manual** explains the rules.
+Open the port-3000 preview, or `http://localhost:3000` when running on your own machine.
 
-## AI game master
+### First steps
 
-1. Open **Settings** and choose Groq, OpenAI, Custom OpenAI-compatible, Google Gemini, or Anthropic.
-2. Paste your own API key. Confirm the API endpoint and a model ID available to your account. Defaults are suggestions, not guarantees of model availability.
-3. Confirm you trust that endpoint with the key and fictional game state.
-4. Select **Replace the current unplayed briefing** to generate an AI crisis immediately, or leave it unchecked to start AI generation after your next decision.
-5. Save the channel. Each new turn sends all six indicators, current regime, collapse thresholds, and the last five decisions and their applied effects.
+1. The campaign begins **paused**. Inspect the treasury and national economy.
+2. Click any of the **12 regions** on the SVG map. Its terrain, demographics, population, and five local indicators appear in Regional Intelligence. Keyboard users can focus regions, use arrow keys, and press Enter/Space. A quick region selector is also available on small screens.
+3. Your selected region becomes the starting point for **new** initiatives. It does not redirect existing work.
+4. Choose a category in the **Initiatives Tree**, inspect effects and prerequisites, and fund an initiative.
+5. Press **1×**, **2×**, or **→|** to process the next month. Benefits arrive over time, not at approval.
+6. Use the **Field manual** in the header for the full rules. Export before taking a break between annual autosaves.
 
-### API adapters
+### Time controls
 
-| Provider | Request format | Default base URL |
+- **Pause:** freezes the simulation.
+- **1×:** one monthly tick every four seconds.
+- **2×:** one monthly tick every two seconds.
+- **→|:** pauses and processes exactly one month.
+- Opening a dialog, loading/importing a save, or hiding the tab pauses the simulation. There is no offline time catch-up.
+- The initial display is January 1995, month 001. The first tick settles January and advances the display to February. The 180th tick settles December 2009 and concludes the mandate; the ending remains labelled December 2009.
+
+## The country
+
+The 12 regions contain **28.5 million** people across dense metropolitan areas, factory towns, agricultural districts, forests, mountains, river transport corridors, oil-producing wetlands, and a trafficking frontier:
+
+- Northvale Uplands
+- Industrial Rustbelt
+- Lake District
+- Ethnic Borderlands
+- Agrarian Heartland
+- Capital Metropolis
+- Central Riverlands
+- Ashen Highlands
+- Cedar Savannah
+- Port Azure
+- Oil-Rich Coast
+- Smuggling Frontier
+
+Each tracks Population Support, Government Control, Economic Development, Regional Grievance, and Insurgent Strength on 0–100 scales. National assessments are **population-weighted**, not simple regional averages. All five indicators can be selected as map overlays. Values are clamped to their valid range.
+
+Grievance, weak control, low public support, and insurgent spillover across shared borders sustain recruitment. Insurgent activity undermines control and development; inflation, corruption, and insecure daily life erode trust. Civilian services, representation, justice, and accountable security provide complementary responses.
+
+## Economic engine
+
+- **Treasury ($M):** upfront initiative costs are deducted immediately. Every monthly tick settles tax revenue, operating expenditure, policy upkeep, and corruption losses.
+- **Monthly revenue:** increases with regional economic development and government control. Controlled oil production contributes additional revenue.
+- **Monthly expenditure:** base operating costs plus permanent initiative upkeep and corruption leakage. The header displays projected next-month totals and balance, not historical cash flow.
+- **Inflation:** funding an initiative increases prices. Each additional purchase within a rolling three-month window adds a larger inflation spike; prices also raise later purchase costs. Inflation cools gradually unless fiscal stress persists.
+- **Corruption:** diverts a share of revenue, fuels grievance, and reduces the efficiency of local policy benefits. Independent audit bodies, courts, media protections, and professional oversight lower it gradually. A fully rolled-out audit office continues to deter corruption each month.
+- **Negative treasury:** policy benefits fall to 65% and inflation pressure rises. Scheduled construction still progresses, existing upkeep remains due, and unaffordable new purchases are blocked.
+- **Institutions:** political reforms and civilian security oversight build a separate 0–100 measure of accountability and capacity.
+
+## Initiatives Tree
+
+There are **18 one-time mandates**, six in each tab:
+
+| Civilian & Infrastructure | Political & Institutional | Security & Counter-Insurgency |
 | --- | --- | --- |
-| Groq | OpenAI-compatible chat completions | `https://api.groq.com/openai/v1` |
-| OpenAI | Chat completions | `https://api.openai.com/v1` |
-| Custom | OpenAI-compatible chat completions | Your own HTTPS endpoint |
-| Gemini | Native `generateContent` | `https://generativelanguage.googleapis.com/v1beta` |
-| Anthropic | Native Messages | `https://api.anthropic.com/v1` |
+| Clean water networks | Independent audit office | Community policing |
+| Primary healthcare | Independent regional courts | Security force logistics |
+| Provincial road network | Elected regional councils | Professional armed forces |
+| Schools & teacher corps | Free press guarantees | Negotiated disarmament |
+| Reliable power grid | Land & revenue settlement | Accountable border service |
+| Local enterprise grants | Constitutional elections | Veteran reintegration |
 
-Full `/chat/completions`, `/messages`, and `:generateContent` URLs are also accepted. Gemini and Anthropic use their native authentication and message formats, rather than assuming their APIs are OpenAI-compatible. Compatible models must accept JSON-object response mode. Gemini uses JSON MIME type and a response JSON schema; Anthropic receives the schema in its system prompt. **Every provider's output is strictly validated locally before it becomes playable.**
+Each has an upfront price, permanent monthly upkeep, local/global effects, and a **6–18 month national rollout**. Each local installation takes six months; longer national programmes stagger regional start dates outward from the priority region using map adjacency. A six-month national mandate installs in all regions concurrently. Monthly effects correspond to incremental local progress, with corruption and fiscal stress reducing delivery efficiency.
 
-AI output must be a single JSON object containing `title`, `category`, `context`, two `cabinet` objections, and exactly three `choices`. Each choice includes `title`, `description`, `consequence`, and an `effects` object with all six integer keys:
+Progress, regional coverage, full nominal benefits, costs, and prerequisites are visible in the cards. Descendant initiatives unlock only when their prerequisites finish nationwide. Completed services keep their staffing/maintenance budget. Duplicate purchases and overspending are blocked.
 
-```json
-{"military":5,"oligarchs":-8,"security":-3,"unrest":-10,"democracy":12,"proxy":-2}
-```
+## Mandate and endings
 
-Each delta must be between -25 and +25 and each choice must change at least two indicators. The engine previews capped effects and collapse warnings. It applies the selected policy exactly once, records the actual changes, then checks thresholds. Models cannot directly overwrite the state or bypass these rules. Model-authored text is escaped before rendering.
+A successful long-term renewal requires national control ≥ 70%, support ≥ 65%, development ≥ 55, insurgency < 15%, and institutional strength ≥ 60 when the 180th month completes. Other full-length endings distinguish survival from an unfinished transition.
 
-### Failure and privacy behaviour
+The campaign can end early if:
 
-- **No key:** the state-aware offline game master supplies crises, cabinet objections, and policy effects without network access.
-- **Invalid JSON, API errors, quota exhaustion, timeout, or CORS failure:** a visible notice explains the issue and supplies a playable offline crisis. No choice is made automatically.
-- **Slow request:** cancel to an offline crisis at any time. Automatic timeout is 45 seconds. Stale responses cannot overwrite a newer game or briefing.
-- **Reload:** the unplayed crisis and campaign restore; no extra API request is made. Provider configuration and key reset to offline. Re-enter the key to generate future AI crises.
-- **Keys remain in memory only:** no local/session storage, URLs, game saves, logs, or repository files. Requests send the key only in the selected endpoint's authentication header. The endpoint must be trusted; requests do not follow redirects.
-- **Browser-only limitation:** some APIs do not allow direct browser access. Anthropic's adapter explicitly sets its direct-browser-access header. Browser support still depends on provider policy and your account. A static file cannot bypass CORS. Use a trusted, CORS-enabled compatible gateway if needed.
-- Use a restricted, low-limit key on a trusted device. Browser keys remain visible to the browser and its extensions. **For public deployment, use a server-side authentication proxy instead of shared or production keys in a client.** Request charges and quotas are your provider's responsibility.
+- National control remains **below 20% for six consecutive months**: state fragmentation.
+- Treasury remains **below −$100M for three consecutive months**: fiscal collapse.
 
-## Political rules
+The final report pauses all time controls and leaves the map and campaign record available for inspection/export.
 
-All indicators are clamped to 0–100. Higher Military Loyalty, Oligarchs, and Security Services represent stronger backing for the regime. Higher Public Unrest and Foreign Proxy Interference are dangerous. A higher Democracy Index represents genuine institutional accountability, which can conflict with personal political survival.
+## Saving and privacy
 
-- **Military coup:** Military Loyalty ≤ 15.
-- **Multi-faction civil war:** Public Unrest ≥ 85 **and** at least one of Military Loyalty ≤ 40, Security Services ≤ 35, or Foreign Proxy Interference ≥ 70. This takes precedence over a coup. The ending describes capital loyalists, military dissidents, a provincial popular front, and patron-backed militias; high interference makes it a proxy war. Civil war is a campaign-ending outcome, not a separate tactical war simulator.
-- **Democratic transition:** Democracy Index ≥ 75, Military Loyalty ≥ 40, Security Services ≥ 35, Public Unrest < 60, and Foreign Proxy Interference < 70. This status can be lost before turn 20.
-- **Final report:** survive turn 20 for either a consolidated democratic transition or a regime-survival ending.
-
-Oligarch backing shapes state-aware crises, capital flight, and elite bargains; it has no independent instant-loss threshold. Offline crises prioritise immediate risks, avoid the last two crises when alternatives exist, and include strikes, military conspiracies, capital flight, detention scandals, elections, land conflict, constitutional reform, and proxy arms networks.
+- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. A banner/footer indicates save status.
+- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, and history. It works between annual autosaves.
+- **Import JSON:** choose a file or paste JSON. Saves are limited to 500 KB, version-checked, and validated for regions, finite numeric ranges, project identifiers, prerequisites, dates, and outcomes **before** replacing your game. A successful import is paused and becomes the new local checkpoint.
+- Unknown imported fields are discarded; journal text is escaped before rendering. Bad JSON and invalid saves do not change the active campaign.
+- Local storage can be disabled or full. The game remains playable and explains when export is needed. Old game versions have a different save format and storage key.
+- No external assets, tracking, remote scripts, API calls, or credentials. Everything stays in your browser unless you export/share a save.
 
 ## Tests
 
-No test dependencies are required (Node.js 18+):
+Node.js 18+; no test dependencies:
 
 ```sh
 node --test tests/game.test.cjs
 ```
 
-The suite checks the offline campaign, exact/capped effects, collapse boundaries and precedence, all endings, strict model-output validation, all provider request/response adapters, mocked successful AI turns, network/HTTP/JSON fallback, cancellation and stale-response guards, HTML escaping, save/reload, and key non-persistence.
+The tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, and inert imported text.
 
-Desktop and mobile browser checks were also run with mocked AI responses. Live paid provider requests are not part of the test suite and require your own account and key.
+Desktop/mobile Chromium checks also exercise all SVG regions, keyboard activation, overlays, funding, 1×/2×/pause/step with a virtual clock, native JSON download/file import, invalid-import isolation, January autosave/reload, corrupt storage, dialogs, and viewport widths from 320 to 1440 pixels.
