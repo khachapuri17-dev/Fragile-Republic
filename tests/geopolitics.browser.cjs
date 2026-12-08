@@ -3,7 +3,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 (async()=>{
  const options={headless:true};
- if(process.env.USE_SPARTICUZ){const binary=require('@sparticuz/chromium').default;options.executablePath=await binary.executablePath();options.args=binary.args.filter(a=>!a.includes('disable-web-security'));}
+ if(process.env.USE_SPARTICUZ){const binary=require('@sparticuz/chromium').default;options.executablePath=await binary.executablePath();options.args=[...binary.args.filter(a=>!['disable-web-security','use-gl','use-angle','swiftshader','in-process-gpu','ignore-gpu'].some(flag=>a.includes(flag))),'--disable-gpu'];}
  const browser=await chromium.launch(options),page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.clock.install();await page.goto(process.env.BASE_URL||'http://127.0.0.1:3000/');
  const reset=async(kind='normal')=>page.evaluate(kind=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());setSpeed(0);state=E.initial();announcedResult=null;if(kind==='democratic'){Object.assign(state.politics.pillars,{election:80,press:80,judiciary:80,autonomy:75});state.foreign.standing.west=50;}if(kind==='crisis'||kind==='triple'){state.treasury=-90;if(kind==='triple'){state.month=47;state.regions.forEach(r=>r.support=95);state.institutions=90;state.politics.factions[0].loyalty=0;state.politics.factions[0].influence=35;state.politics.factions[1].influence=13;state.coup.plots[0].progress=99;}}render();},kind);

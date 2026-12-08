@@ -1,6 +1,6 @@
 # Fragile Republic
 
-A self-contained, dark-mode political, counter-insurgency, and geopolitical strategy simulator. Govern the fictional post-authoritarian Republic of Valdoria for **180 monthly ticks, January 1995 through December 2009**.
+A self-contained, dark-mode political, counter-insurgency, and geopolitical strategy simulator with a live topographic war-room presentation. Govern the fictional post-authoritarian Republic of Valdoria for **180 monthly ticks, January 1995 through December 2009**.
 
 The setting draws on the institutional and regional challenges of 1990s transitions in Eastern Europe, Latin America, and Sub-Saharan Africa. Valdoria, its communities, and its geography are fictional; demographic identities do not determine insurgent recruitment.
 
@@ -276,6 +276,44 @@ A new IMF crisis cannot trigger for **eighteen months**. Persistently unpayable 
 
 If crises coincide, priority is **Coup Night → IMF ultimatum → national election**. A surviving civilian administration must resolve every remaining decision; neither a bailout nor closing a dialog silently skips an election. A terminal overthrow/fragmentation ends the debt briefing as well. The final campaign month never starts a new bailout.
 
+## War-room presentation and tactical map
+
+The visual upgrade is **presentation-only**: the entire version-5 simulation engine, economic balance, region adjacency, save format, political rules, peace processes and event deck remain unchanged. The map is a stylised fictional national chart, not a geospatial or tactical model of a real country.
+
+### Topographic situation map
+
+- Twelve **curved regional boundaries** share deterministic edges, with a detailed national coastline instead of polygon-tile seams.
+- Winding rivers, tributaries and lakes; mountain ridge contours, forest marks and embedded terrain grain; coastal chart lines and national-border context.
+- A highway network connects the same neighbouring regions used by the simulation. Roads on the display do **not** introduce new movement links or change travel time.
+- Glowing regional city markers and a distinct capital star, regional labels and floating numeric assessment badges.
+- The **2× map zoom** focuses on the selected province; the crosshair resets to the whole country. It is especially useful on mobile. Region keyboard selection and the mobile region picker remain available.
+
+### Live activity without hidden simulation changes
+
+- **Red threat rings** flag high insurgent strength; amber/red pulses also mark networks rising since the previous reading.
+- **Supply/construction dots** travel along roads when funded civilian initiatives are still rolling out. Routes are illustrative signals of existing project delivery, not additional logistics, resources or instant policy benefits.
+- **Smoke/protest symbols** identify high-grievance, low-support regions or active urban strikes. These are visual unrest indicators, not new casualties or unrecorded combat events.
+- **Clickable formation tokens** distinguish Army, Interior and militia units. Dotted frames mark transit. The force dock also exposes reserve formations, with full accessible names.
+- Click a token or dock chip to open an **orders briefing**: inspect readiness/status, choose a region or reserve, and confirm. Every command calls the existing deployment function: the same cash cost, upkeep, readiness, monthly travel time, recall rules and national-crisis locks apply. Tokens never teleport units.
+
+Animations continue as atmosphere while the council is paused; **only monthly ticks advance the simulation**. The FX button pauses map effects without changing game speed. Reduced-motion preferences remove ambient motion, leave meaningful static markers, and keep all controls playable.
+
+### Tactical lenses
+
+Quick-click pills switch **Control, Population Support, Insurgency Heat, Economic Development, Ethnic Grievance**, or **Civil-war Fronts**. Terrain colours transition smoothly and city badges show the selected current metric. The compact dropdown remains as an alternative control and uses the same saved overlay identifiers.
+
+The grievance lens visualises the existing **regional grievance** statistic—political exclusion, unmet services and harm. Ethnic identity is not a recruitment rule, and the visual label adds no ethnicity-based simulation mechanic.
+
+### National Wire and event briefings
+
+The top-of-page **National Wire / Intelligence Ticker** reacts to actual campaign conditions: high prices, sanctions, armed networks, corruption/unrest watches, strikes, projects, peace delivery, elections, debt ultimatums and coups. It distinguishes **indicator-based watches** from **verified field reports**. Imported journal text is escaped before appearing in a headline.
+
+Pause the wire independently or open **Briefing Desk** to read a static, accessible intelligence summary. Hover/focus pauses scrolling, and reduced-motion mode supplies a manually scrollable static strip. The wire does not create economic or military effects.
+
+Major coup, electoral, debt and final-assessment modals now use high-contrast classified-briefing layouts and original vector faction/institutional emblems. **Open cabinet briefing** presents the current narrative dilemma in the same style, with all costs and outcomes visible. Decisions go through the original, exactly-once event resolver; the inline crisis desk and its deadline remain available. Closing a briefing never resolves or bypasses a crisis.
+
+Everything is inline SVG/CSS/JavaScript, including the small embedded grain tile: **no external fonts, portraits, tiles, map APIs, tracking or asset downloads**.
+
 ## Peace process and reconciliation
 
 The peace system is a fictional synthesis of comparative negotiated transitions: secret contact, political guarantees, demobilisation, victim rights, spoilers and implementation. It is not a claim that Colombia, Northern Ireland, or any other real peace process can be reduced to one formula.
@@ -374,7 +412,7 @@ Node.js 18+; no test dependencies:
 node --test tests/game.test.cjs
 ```
 
-The 118 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, three-stage coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
+The 124 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, three-stage coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
 
 Desktop/mobile Chromium checks also exercise all SVG regions, keyboard activation, overlays, funding, 1×/2×/pause/step with a virtual clock, native JSON download/file import, invalid-import isolation, January autosave/reload, corrupt storage, dialogs, and viewport widths from 320 to 1440 pixels.
 
@@ -410,3 +448,15 @@ node tests/resolution.browser.cjs
 ```
 
 It exercises real checkbox packages and negotiations, rejection/collapse, signature/implementation/reload, two completed accords and the negotiated ending, native ledger export, actual overthrow access, timed event interruption/fallback, **all 65 scenario screens**, higher-priority crises, legacy migration, inert imported ledger text, and 320–1440px responsive panels/ledger dialogs. `BASE_URL` and `SCREENSHOT_DIR` work as in the geopolitics suite. All five browser regression suites were run for this release.
+
+### War-room visual verification
+
+Six additional Node tests verify the unchanged version-5 engine fingerprint, deterministic shared-edge geometry, bounded city anchors, exact highway/adjacency correspondence, saved lens compatibility, and accessible/reduced-motion/inert-text presentation hooks.
+
+```sh
+node tests/warroom.browser.cjs
+```
+
+The dedicated war-room suite uses the **native browser clock/compositor**, checks that cities lie inside their curved regions, and exercises every lens, keyboard selection/zoom, dynamic rings/unrest/rollouts, real unit-token mobilisation/transit/recall, ticker summaries, exactly-once modal decisions, national-crisis locks and 320–1440px panels/dialogs. It also checks that UI repainting changes no simulation state and that no external asset requests occur. `BASE_URL` and `SCREENSHOT_DIR` are supported as in the other browser suites. All six browser regressions pass for this visual release.
+
+The optional sandbox Chromium path disables SwiftShader GPU emulation during headless tests; this avoids software-GPU screenshot stalls with layered SVG. Normal Playwright/desktop browsers use their standard renderer. This affects tests only, not gameplay or the standalone file.
