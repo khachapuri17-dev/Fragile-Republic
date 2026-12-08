@@ -56,10 +56,10 @@ test('the first tick settles January and January autosaves recur every twelve ti
  const s=E.initial();let annual=[];for(let i=0;i<36;i++){const step=E.tick(s);if(step.annual)annual.push(s.month);}assert.deepEqual(annual,[12,24,36]);assert.equal(E.date(12).getUTCFullYear(),1996);assert.equal(E.date(12).getUTCMonth(),0);
 });
 test('a 180-tick mandate ends in December 2009 and cannot advance past its ending',()=>{
- const s=E.initial();for(let i=0;i<180;i++){const step=E.tick(s);assert.equal(step.advanced,true);safe(s);}assert.equal(s.month,180);assert.equal(E.date(180).toISOString().slice(0,10),'2009-12-01');assert.ok(s.result);const before=JSON.stringify(s);assert.equal(E.tick(s).advanced,false);assert.equal(JSON.stringify(s),before);assert.doesNotThrow(()=>E.validate(envelope(s)));
+ const s=E.initial();s.regions.forEach(r=>r.support=85);for(let i=0;i<180;i++){if(s.politics.election.pending)E.resolveElection(s,'fair');const step=E.tick(s);assert.equal(step.advanced,true);safe(s);}assert.equal(s.month,180);assert.equal(E.date(180).toISOString().slice(0,10),'2009-12-01');assert.ok(s.result);const before=JSON.stringify(s);assert.equal(E.tick(s).advanced,false);assert.equal(JSON.stringify(s),before);assert.doesNotThrow(()=>E.validate(envelope(s)));
 });
 test('a paced, balanced full campaign can build a lasting republic',()=>{
- const s=E.initial();for(let i=0;i<180&&!s.result;i++){if(i%5===0){const next=E.POLICIES.find(p=>!s.projects.some(q=>q.id===p.id)&&E.unlocked(s,p)&&E.cost(s,p)<=s.treasury);if(next)E.buy(s,next.id);}E.tick(s);safe(s);assert.doesNotThrow(()=>E.validate(envelope(s)));}
+ const s=E.initial();for(let i=0;i<180&&!s.result;i++){if(s.politics.election.pending)E.resolveElection(s,'fair');if(i%5===0){const next=E.POLICIES.find(p=>!s.projects.some(q=>q.id===p.id)&&E.unlocked(s,p)&&E.cost(s,p)<=s.treasury);if(next)E.buy(s,next.id);}E.tick(s);safe(s);assert.doesNotThrow(()=>E.validate(envelope(s)));}
  assert.equal(s.month,180);assert.equal(s.result,'renewal');assert.equal(s.projects.length,18);assert.ok(s.corruption<20);assert.ok(s.institutions>=60);
 });
 test('insurgent recruitment responds to local grievances and neighbouring spillover',()=>{
@@ -81,4 +81,79 @@ test('invalid saves reject NaN, wrong versions, missing regions, unknown project
 });
 test('unknown imported fields are discarded and historic text remains inert data',()=>{
  const input=envelope(E.initial());input.state.key='NEVER_STORE';input.state.regions[0].execute='alert(1)';input.state.history[0].title='<img src=x onerror=alert(1)>';const result=E.validate(input);assert.equal(result.key,undefined);assert.equal(result.regions[0].execute,undefined);assert.equal(result.history[0].title,'<img src=x onerror=alert(1)>');assert.ok(script.includes('escapeHTML(h.title)'));
+});
+
+function electionState(){const s=E.initial();s.month=48;s.politics.election.next=48;s.politics.election.pending=true;return s;}
+function politicalBounds(s){assert.ok(Math.abs(s.politics.factions.reduce((sum,f)=>sum+f.influence,0)-100)<.01);for(const f of s.politics.factions){for(const k of ['loyalty','influence','split'])assert.ok(f[k]>=0&&f[k]<=100);}for(const v of Object.values(s.politics.pillars))assert.ok(v>=0&&v<=100);for(const m of s.politics.ministers)assert.ok(m.loyalty>=0&&m.loyalty<=100);}
+
+test('five domestic factions, four named ministers and four pillars initialise and save correctly',()=>{
+ const s=E.initial();assert.equal(s.politics.factions.length,5);assert.equal(s.politics.ministers.length,4);assert.equal(new Set(E.MINISTERS.map(m=>m.name)).size,4);assert.deepEqual(Object.keys(s.politics.pillars).sort(),['autonomy','election','judiciary','press']);assert.equal(E.classify(s),'Illiberal Hybrid Regime');politicalBounds(s);assert.deepEqual(copy(E.validate(envelope(s))),copy(s));
+});
+test('regime classification follows institutions and military executive power, not a static label',()=>{
+ const s=E.initial(),p=s.politics;
+ p.pillars={election:60,press:55,judiciary:55,autonomy:40};assert.equal(E.classify(s),'Fragile Democracy');
+ p.pillars={election:65,press:60,judiciary:60,autonomy:70};assert.equal(E.classify(s),'Federal Republic');
+ p.pillars={election:29,press:29,judiciary:29,autonomy:29};assert.equal(E.classify(s),'Personalist Autocracy');
+ p.pillars={election:50,press:40,judiciary:40,autonomy:40};assert.equal(E.classify(s),'Illiberal Hybrid Regime');p.junta=true;assert.equal(E.classify(s),'Military Junta');p.junta=false;p.factions[0].influence=45;p.pillars.election=39;assert.equal(E.classify(s),'Military Junta');
+});
+test('initiative rollouts strengthen relevant pillars gradually, with no immediate architectural windfall',()=>{
+ const s=E.initial(),before=s.politics.pillars.press;E.buy(s,'press');assert.equal(s.politics.pillars.press,before);E.tick(s);assert.ok(s.politics.pillars.press>before&&s.politics.pillars.press<before+27);for(let i=0;i<5;i++)E.tick(s);assert.equal(s.politics.pillars.press,before+27);
+});
+test('all three four-year election cycles block time and purchases until a decision is taken',()=>{
+ const s=E.initial();s.regions.forEach(r=>r.support=90);const dates=[];
+ while(s.month<150&&!s.result){E.tick(s);if(s.politics.election.pending){dates.push(s.month);const before=JSON.stringify(s);assert.equal(E.tick(s).advanced,false);assert.equal(JSON.stringify(s),before);assert.throws(()=>E.buy(s,'water'));assert.throws(()=>E.politicalAction(s,'compact'));assert.throws(()=>E.consultMinister(s,'finance'));E.resolveElection(s,'fair');assert.doesNotThrow(()=>E.validate(envelope(s)));}}
+ assert.deepEqual(dates,[48,96,144]);assert.equal(E.scheduledDate(192),'Jan 2011');
+});
+test('a genuine election can produce a peaceful transfer of power, with exactly-once resolution',()=>{
+ const s=electionState();s.regions.forEach(r=>r.support=10);const result=E.resolveElection(s,'fair');assert.equal(result.outcome,'lost');assert.equal(s.result,'electoralDefeat');assert.equal(s.politics.election.pending,false);assert.equal(s.politics.election.history.length,1);const before=JSON.stringify(s);assert.throws(()=>E.resolveElection(s,'stuff'));assert.equal(JSON.stringify(s),before);assert.equal(E.tick(s).advanced,false);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('a fair winning mandate improves institutional credibility and dissolves military executive rule',()=>{
+ const s=electionState();s.regions.forEach(r=>r.support=85);s.politics.junta=true;const before=s.politics.pillars.election;const result=E.resolveElection(s,'fair');assert.equal(result.outcome,'won');assert.equal(s.result,null);assert.equal(s.politics.junta,false);assert.equal(s.politics.pillars.election,before+8);assert.equal(s.politics.election.next,96);assert.equal(s.politics.pressure,0);
+});
+test('media bias, disqualification, and ballot fraud have escalating regional, fiscal, and coalition consequences',()=>{
+ const strikes=[],pressure=[],reformist=[];
+ for(const id of ['media','disqualify','stuff']){const s=electionState();s.regions.forEach(r=>r.support=80);const original=copy(s.regions),income=E.economy(s).revenue;E.resolveElection(s,id);assert.equal(s.result,null);assert.ok(s.politics.pillars.election<62);assert.ok(E.economy(s).revenue<income);assert.ok(s.politics.pressure>0);assert.ok(s.politics.strikeMonths>0);assert.ok(s.regions.find(r=>r.id==='capital').grievance>original.find(r=>r.id==='capital').grievance);assert.equal(s.regions.find(r=>r.id==='heartland').grievance,original.find(r=>r.id==='heartland').grievance);assert.ok(s.history.some(h=>h.title==='International condemnation.'));strikes.push(s.politics.strikeMonths);pressure.push(s.politics.pressure);reformist.push(s.politics.factions[3].split);politicalBounds(s);assert.doesNotThrow(()=>E.validate(envelope(s)));}
+ assert.ok(strikes[0]<strikes[1]&&strikes[1]<strikes[2]);assert.ok(pressure[0]<pressure[1]&&pressure[1]<pressure[2]);assert.ok(reformist[0]<reformist[1]&&reformist[1]<reformist[2]);
+});
+test('ballot stuffing creates actual faction splits and strikes that keep affecting subsequent months',()=>{
+ const s=electionState();s.regions.forEach(r=>r.support=80);E.resolveElection(s,'stuff');assert.ok(s.politics.factions[3].split>=25);assert.ok(s.history.some(h=>/faction splits/.test(h.title)));const remaining=s.politics.strikeMonths,pressure=s.politics.pressure;E.tick(s);assert.equal(s.politics.strikeMonths,remaining-1);assert.ok(s.politics.pressure<pressure);assert.ok(E.economy(s).politicalLosses>0);assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('emergency rule suspends elections indefinitely and continues institutional erosion',()=>{
+ const s=electionState();s.treasury=10000;E.resolveElection(s,'emergency');const integrity=s.politics.pillars.election,pressure=s.politics.pressure;assert.equal(s.politics.election.next,null);assert.equal(s.politics.election.suspendedAt,48);assert.throws(()=>E.restoreElection(s));for(let i=0;i<60;i++)E.tick(s);assert.equal(s.month,108);assert.equal(s.politics.election.pending,false);assert.equal(s.politics.election.history.length,1);assert.ok(s.politics.pillars.election<integrity);assert.ok(s.politics.pressure>pressure);assert.equal(E.classify(s),'Personalist Autocracy');assert.doesNotThrow(()=>E.validate(envelope(s)));
+});
+test('restoring the timetable calls an immediate election after the six-month emergency review',()=>{
+ const s=electionState();s.regions.forEach(r=>r.support=95);E.resolveElection(s,'emergency');for(let i=0;i<6;i++)E.tick(s);E.restoreElection(s);assert.equal(s.politics.election.pending,true);assert.equal(s.politics.election.next,54);assert.equal(s.politics.election.suspendedAt,null);assert.equal(E.tick(s).advanced,false);assert.doesNotThrow(()=>E.validate(envelope(s)));E.resolveElection(s,'fair');assert.equal(s.politics.election.next,102);assert.equal(s.politics.election.suspended,false);assert.equal(s.politics.election.history.length,2);
+});
+test('council settlements enforce cooldowns, spending, regime shifts, and the civilian-restoration gate',()=>{
+ const s=E.initial();E.politicalAction(s,'arbitration');assert.equal(E.classify(s),'Military Junta');assert.equal(s.politics.election.suspended,true);assert.equal(s.politics.election.suspendedAt,0);assert.throws(()=>E.restoreElection(s));assert.throws(()=>E.politicalAction(s,'justice'));assert.doesNotThrow(()=>E.validate(envelope(s)));for(let i=0;i<6;i++)E.tick(s);assert.throws(()=>E.politicalAction(s,'civilian'));E.politicalAction(s,'justice');for(let i=0;i<6;i++)E.tick(s);E.politicalAction(s,'justice');for(let i=0;i<6;i++)E.tick(s);E.politicalAction(s,'civilian');assert.equal(s.politics.junta,false);assert.equal(s.politics.election.suspended,true,'civilian command alone must not silently restore a timetable');E.restoreElection(s);assert.equal(s.politics.election.pending,true);politicalBounds(s);
+});
+test('private ministers persist hidden loyalty and consultations are limited by minister/year',()=>{
+ const s=E.initial(),before=s.politics.ministers[2].loyalty;E.consultMinister(s,'finance');assert.equal(s.politics.ministers[2].loyalty,before+12);assert.equal(s.treasury,135);assert.throws(()=>E.consultMinister(s,'finance'));E.consultMinister(s,'foreign');const restored=E.validate(envelope(s));assert.equal(restored.politics.ministers[2].loyalty,before+12);for(let i=0;i<12;i++)E.tick(s);assert.doesNotThrow(()=>E.consultMinister(s,'finance'));
+});
+test('cabinet obstruction has financial consequences and low private loyalty can generate a leak',()=>{
+ const s=E.initial(),normal=E.economy(s).revenue;s.politics.ministers[2].loyalty=10;assert.ok(E.economy(s).revenue<normal);for(let i=0;i<6;i++)E.tick(s);assert.ok(s.history.some(h=>h.title==='A cabinet memorandum reaches the press.'));assert.equal(s.politics.lastIntrigue,6);
+});
+test('palace coup requires sustained faction disloyalty, military influence, and cabinet complicity',()=>{
+ const s=E.initial();s.politics.factions[0].loyalty=1;s.politics.factions[0].influence=35;s.politics.factions[1].influence=13;s.politics.ministers[0].loyalty=1;E.tick(s);E.tick(s);assert.equal(s.politics.junta,false);E.tick(s);assert.equal(s.politics.junta,true);assert.equal(E.classify(s),'Military Junta');assert.equal(s.result,null);assert.equal(s.politics.election.next,null);assert.equal(s.politics.election.suspendedAt,3);assert.doesNotThrow(()=>E.validate(envelope(s)));
+ const loyal=E.initial();loyal.politics.factions[0].loyalty=1;loyal.politics.factions[0].influence=35;loyal.politics.ministers[0].loyalty=90;for(let i=0;i<4;i++)E.tick(loyal);assert.equal(loyal.politics.junta,false);
+});
+test('faction fragmentation lowers coalition confidence and gridlock reduces real policy delivery',()=>{
+ const a=E.initial(),b=E.initial();const before=E.coalition(a);a.politics.factions[3].split=70;assert.ok(E.coalition(a)<before);
+ b.politics.factions.forEach(f=>f.loyalty=0);const base=E.initial();E.buy(base,'audit');E.buy(b,'audit');E.tick(base);E.tick(b);assert.ok(b.institutions<base.institutions);politicalBounds(b);
+});
+test('new political state round-trips at pending, rigged, emergency, and restored election stages',()=>{
+ for(const mode of ['pending','media','emergency','restored']){const s=electionState();s.regions.forEach(r=>r.support=90);if(mode!=='pending'){E.resolveElection(s,mode==='media'?'media':'emergency');if(mode==='restored'){for(let i=0;i<6;i++)E.tick(s);E.restoreElection(s);}}const restored=E.validate(envelope(s));assert.deepEqual(copy(restored),copy(s));}
+});
+test('version-1 regional saves migrate without deleting economics or inventing previous election results',()=>{
+ const s=E.initial();E.buy(s,'press');for(let i=0;i<8;i++)E.tick(s);const legacy=envelope(s);legacy.version=1;delete legacy.state.politics;const next=E.validate(legacy);assert.deepEqual(copy(next.regions),copy(s.regions));assert.equal(next.treasury,s.treasury);assert.equal(next.projects.length,1);assert.equal(next.politics.pillars.press,87);assert.equal(next.politics.election.next,48);assert.equal(next.politics.election.history.length,0);assert.ok(next.history.some(h=>h.title==='Political records reconstructed.'));
+});
+test('malformed domestic saves reject missing actors, bad ranges, fabricated calendars, and invalid private records',()=>{
+ const mutations=[x=>delete x.state.politics,x=>x.state.politics.factions.pop(),x=>x.state.politics.factions[0].influence=100,x=>x.state.politics.pillars.press=101,x=>x.state.politics.ministers[0].loyalty='hidden',x=>x.state.politics.ministers[0].lastConsult=2,x=>x.state.politics.election.pending=true,x=>x.state.politics.election.next=null,x=>x.state.politics.strikeMonths=90,x=>x.state.politics.election.suspendedAt=0];for(const mutate of mutations){const input=envelope(E.initial());mutate(input);assert.throws(()=>E.validate(input));}
+});
+
+test('suspended elections cannot qualify as a democratic or federal regime despite high paper scores',()=>{
+ const s=electionState();s.regions.forEach(r=>r.support=90);E.resolveElection(s,'emergency');s.politics.pillars={election:90,press:90,judiciary:90,autonomy:90};assert.equal(E.classify(s),'Illiberal Hybrid Regime');
+});
+test('an imported electoral loss cannot be erased to keep the defeated government playable',()=>{
+ const s=electionState();s.regions.forEach(r=>r.support=5);E.resolveElection(s,'fair');const input=envelope(s);input.state.result=null;assert.throws(()=>E.validate(input));
 });
