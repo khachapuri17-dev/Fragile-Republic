@@ -1,6 +1,6 @@
 # Fragile Republic
 
-A self-contained, dark-mode political and counter-insurgency strategy simulator. Govern the fictional post-authoritarian Republic of Valdoria for **180 monthly ticks, January 1995 through December 2009**.
+A self-contained, dark-mode political, counter-insurgency, and geopolitical strategy simulator. Govern the fictional post-authoritarian Republic of Valdoria for **180 monthly ticks, January 1995 through December 2009**.
 
 The setting draws on the institutional and regional challenges of 1990s transitions in Eastern Europe, Latin America, and Sub-Saharan Africa. Valdoria, its communities, and its geography are fictional; demographic identities do not determine insurgent recruitment.
 
@@ -25,7 +25,9 @@ Open the port-3000 preview, or `http://localhost:3000` when running on your own 
 5. Press **1×**, **2×**, or **→|** to process the next month. Benefits arrive over time, not at approval.
 6. Open **Domestic Affairs** below the map to review factions, cabinet conduct, and your institutional pillars. Council settlements are available every six months.
 7. When a national election interrupts time, choose a campaign strategy. Closing the briefing lets you inspect the state, but does not bypass the election.
-8. Use the **Field manual** in the header for the full rules. Export before taking a break between annual autosaves.
+8. Open **Foreign Affairs** to choose an alignment, review signed bloc standings, and negotiate aid, loans, security contracts or counter-intelligence mandates. The top-of-page diplomatic banner links directly to it.
+9. If the treasury crosses −$60M, resolve the mandatory IMF decision; closing its briefing does not bypass it.
+10. Use the **Field manual** in the header for the full rules. Export before taking a break between annual autosaves.
 
 ### Time controls
 
@@ -232,6 +234,46 @@ Orders take **1–2 monthly ticks**. Moving formations cannot protect their old 
 
 Civilian harm and militia autonomy are persistent 0–100 indices, not casualty counts. Recalls do **not** erase them. Independent courts reduce operational harm; functioning services, regional settlements, disarmament, and reintegration address recruitment and militia autonomy. Force commitments and retention guarantees appear in monthly expenditure; parallel taxes and lost-capital receipts appear in the Security Council's financial assessment.
 
+## Geopolitics and foreign proxy interference
+
+The **Western Democratic Bloc** and **Eastern Authoritarian Syndicate** are fictional competing great powers. Each has separate **Diplomatic Standing from −100 to +100**. The International Monetary Fund (IMF) is a separate lender. All lender terms, sanctions, monetary outcomes, and covert incidents are simplified game mechanics, not claims about real-world policy.
+
+### Alignment, standing and economic leverage
+
+Choose Western alignment, Eastern alignment, or non-alignment, with **six months between changes**. Aligning gives the selected patron +15 standing and the rival −18; returning to non-alignment gives both +5. Monthly standing gravitates toward targets determined by your effective regime, alignment and international condemnation. A democratic label must be earned through the existing institutional pillars; alignment alone does not manufacture democracy.
+
+- **Democratization:** Fragile Democracies and Federal Republics develop Western relations. At Western standing ≥20, sanctions below 10%, and without Eastern alignment, accept a **$24M development grant once per twelve months**, with no repayment. At standing ≥30, sign a **$4M investment compact** lasting twelve months: $1.4M monthly receipts and gradual development. Backsliding, Eastern alignment, severe sanctions, or standing below 20 suspends investment benefits; the contract continues to run down.
+- **Authoritarianism:** juntas, personalist autocracies, and indefinite electoral emergencies draw Western banking/trade restrictions. Sanctions ramp up over several months and can remove roughly **25–55% of gross receipts**. Democratic reforms gradually lift them. Sanctions are additional to existing political disruption, urban strikes, corruption and shadow taxation, not a renamed duplicate of those costs.
+- **Eastern patronage:** with nonnegative Eastern standing, accept **$65M unconditional loans once per twelve months**. There are no electoral or constitutional conditions, but the debt is real. Invite **security advisors** for $5M plus $0.5M/month for twelve months: army suppression improves 20% and military loyalty rises 5, while judiciary falls 3 and Western standing falls 12. **Mercenaries** cost $8M plus $1.2M/month for six months in the selected map region; they suppress movements but accumulate civilian harm, grievance and corruption.
+- **Debt service:** Eastern principal pays **0.4% interest + 0.6% principal monthly**; IMF principal pays **0.2% interest + 0.5% principal monthly**. Principal amortizes; interest is a separate expense. Security contracts expire; debts are not erased by changing alignment. All are visible in the financial dashboard and included in monthly expenditure.
+
+### Proxy interference and counter-intelligence
+
+Every four months, a hostile sponsor can attempt a shipment through a vulnerable border corridor (regions with at most three provincial neighbours, grievance ≥45 and control <65). Eastern networks may arm authoritarian remnants as democracy develops, or when Eastern standing falls below −30. A hostile Western Bloc can supply separatist/agrarian movements under authoritarian rule. An unreconciled province, not ethnicity, provides the recruitment opening. A fully controlled, low-grievance country cannot acquire an imported front from nowhere.
+
+A successful convoy adds strength to the **existing named movement** in that province. Insurgent totals, adjacent spread, government deployments, taxation and capital capture use that same strength—there is no separate cosmetic proxy meter. Dated diplomatic cables identify sponsor, recipient and region.
+
+Counter-intelligence has a shared **three-month decision cooldown** and targets one selected bloc:
+
+| Operation | Cost | Result / risk |
+| --- | --- | --- |
+| Intercept weapons | $5M | Six-month interdiction screen; blocks that patron’s scheduled shipments and gathers evidence when a convoy is intercepted |
+| Expose embassy networks | $3M | Requires and consumes intercepted-weapons evidence; twelve-month deterrent, target standing −18, rival +8 |
+| Backchannel non-interference pact | $8M | Requires target standing ≥−40; twelve months without that patron’s shipments, target +10 and rival −6 |
+
+A pact does **not** lift sanctions, forgive debt, remove already delivered weapons, or settle domestic grievances. Interdiction does not magically weaken unrelated local movements. Screens, pacts and evidence persist through save/reload and have explicit expiry/status displays.
+
+### Mandatory IMF bailout crisis
+
+At the end of a monthly tick, **treasury ≤−$60M** triggers an IMF ultimatum before the old automatic insolvency ending. The game pauses, checkpoints, and blocks time, initiatives, deployment, political commitments, diplomacy, and elections. You can close the modal to inspect/export, but must decide to continue. Both choices work with an empty or deeply negative treasury:
+
+1. **IMF rescue and austerity:** receive at least **$160M**, or enough to leave $30M cash if the hole is larger, as repayable IMF principal. For **eighteen months**, $2.8M/month of public spending is cut, development suffers and grievances rise. Immediate urban riots cost control; nationwide support falls 6 and grievance rises 8. A **twelve-month strike** reduces urban receipts. This is liquidity, not free money: debt service continues.
+2. **Sovereign default:** write down **75% of both foreign lenders’ principal**. Emergency monetary financing clears domestic arrears and leaves $30M cash, rather than pretending that default creates foreign aid. Inflation immediately jumps **45 percentage points** and gains another **2.5 points monthly for eighteen months**, capped at 100%. Western/Eastern standing fall 25/20; support falls 9 and grievance rises 10. Remaining principal still requires repayment. The game’s inflation index abstracts monetary collapse rather than modelling an exchange market.
+
+A new IMF crisis cannot trigger for **eighteen months**. Persistently unpayable deficits during that interval can still cause the existing three-month bankruptcy ending. Taking a loan, avoiding unnecessary commitments, or changing policy *before* crossing the threshold can avert the crisis.
+
+If crises coincide, priority is **Coup Night → IMF ultimatum → national election**. A surviving civilian administration must resolve every remaining decision; neither a bailout nor closing a dialog silently skips an election. A terminal overthrow/fragmentation ends the debt briefing as well. The final campaign month never starts a new bailout.
+
 ## Mandate and endings
 
 A successful long-term renewal requires national control ≥ 70%, support ≥ 65%, development ≥ 55, insurgency < 15%, institutional strength ≥60, and a Fragile Democracy or Federal Republic when the 180th month completes. Other full-length endings distinguish survival from an unfinished transition.
@@ -247,11 +289,11 @@ The final report pauses all time controls and leaves the map and campaign record
 
 ## Saving and privacy
 
-- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. Elections, timetable restoration, council settlements, minister consultations, intelligence responses, deployment orders, and each Coup Night stage also create checkpoints. The start of Coup Night is saved even outside January. A banner/footer indicates save status.
-- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, faction dynamics, cabinet loyalties, architecture, election state, hidden conspiracies, an unresolved Coup Night, named movements, capital ownership, formations, readiness, civilian harm, militia autonomy, and history. It works between annual autosaves.
+- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. Elections, timetable restoration, council settlements, minister consultations, intelligence responses, deployment orders, diplomatic agreements, counter-intelligence mandates, IMF decisions, and each Coup Night stage also create checkpoints. The start of Coup Night and an IMF crisis is saved even outside January. A banner/footer indicates save status.
+- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, faction dynamics, cabinet loyalties, architecture, election state, hidden conspiracies, an unresolved Coup Night, named movements, capital ownership, formations, readiness, civilian harm, militia autonomy, bloc standings, sanctions, debt and contracts, foreign evidence/pacts, an unresolved IMF crisis, and history. It works between annual autosaves.
 - **Import JSON:** choose a file or paste JSON. Saves are limited to 500 KB, version-checked, and validated for regions, finite numeric ranges, project identifiers, prerequisites, dates, and outcomes **before** replacing your game. A successful import is paused and becomes the new local checkpoint.
 - Unknown imported fields are discarded; journal text is escaped before rendering. Bad JSON and invalid saves do not change the active campaign.
-- Local storage can be disabled or full. The game remains playable and explains when export is needed. Version-1 regional saves migrate automatically: economic and regional progress is retained, pillars are reconstructed from initiative coverage, and factions/ministers start at their baseline. No historical elections are fabricated. Earlier single-crisis games use an incompatible format. Version-2 political saves retain their factions, ministers, elections, and existing ruling order. Both formats inherit named movement strengths from the old regional totals, put formations in reserve, and begin with no invented coups or battles. The current save schema is version 3.
+- Local storage can be disabled or full. The game remains playable and explains when export is needed. Version-1 regional saves migrate automatically: economic and regional progress is retained, pillars are reconstructed from initiative coverage, and factions/ministers start at their baseline. No historical elections are fabricated. Earlier single-crisis games use an incompatible format. Version-2 political saves retain their factions, ministers, elections, and existing ruling order. Both formats inherit named movement strengths from the old regional totals, put formations in reserve, and begin with no invented coups or battles. Version-3 survival saves retain all regional wars and coup records. Version-1/2/3 saves begin with neutral foreign records: no fabricated debts, grants, sanctions, proxy attacks, or IMF history. The current save schema is version 4.
 - Cabinet loyalty and conspiracy progress are hidden **in the UI**, not encrypted. This is a client-side game; exported saves and browser developer tools contain its underlying state.
 - No external assets, tracking, remote scripts, API calls, or credentials. Everything stays in your browser unless you export/share a save.
 
@@ -263,7 +305,7 @@ Node.js 18+; no test dependencies:
 node --test tests/game.test.cjs
 ```
 
-The 63 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, palace coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
+The 89 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, three-stage coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
 
 Desktop/mobile Chromium checks also exercise all SVG regions, keyboard activation, overlays, funding, 1×/2×/pause/step with a virtual clock, native JSON download/file import, invalid-import isolation, January autosave/reload, corrupt storage, dialogs, and viewport widths from 320 to 1440 pixels.
 
@@ -272,3 +314,18 @@ Domestic-affairs browser checks additionally exercise the complete council/cabin
 Survival tests also cover both conspiracy sponsors, warning thresholds, countermeasures/cooldowns, all three Coup Night stages and four outcomes, free choices under insolvency, simultaneous coup/election priority, deployment/transit/recall, force-specific consequences, persistent militia warlordism, ambushes, taxation, capture/recapture, adjacent spread, inter-movement clashes, human-rights reports, deterministic mixed campaigns, strict version-3 validation, and version-2 migration.
 
 Survival browser checks exercise actual mobilisation/arrival/recall controls, front overlays and capital capture, intelligence responses, automatic crisis interruption, stage reload/export/import, all coup outcomes, remnant generation, simultaneous electoral priority, and responsive security panels/crisis dialogs at 320–1440 pixels.
+
+Foreign-policy tests cover signed standings, alignment/grant/loan cooldowns, aid eligibility and suspended investment, sanctions and their removal, amortizing debt, advisors and mercenary expiry, both patrons’ proxy shipments, interdiction/evidence/embassy exposure, pact expiry, all IMF choices/costs, fiscal cooldown, triple-crisis priority, deterministic restoration, terminal-crisis cleanup, version-3 migration, malformed records, inert imported text, and ten seeded mixed foreign-policy campaigns with per-decision roundtrip validation.
+
+### Optional geopolitics browser regression
+
+The dedicated browser suite lives in `tests/geopolitics.browser.cjs`. It needs a running port-3000 server and Playwright, but the game itself still has **zero dependencies**:
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+# Start the preview server separately, then:
+node tests/geopolitics.browser.cjs
+```
+
+Use `BASE_URL` for another server URL. Optional `SCREENSHOT_DIR` writes desktop and mobile screenshots outside the repository. Browser checks cover real diplomacy/contract/intelligence buttons, timed IMF interruption, all crisis locks, native export/import/reload, both sovereign choices, coup→IMF→election priority, migration, invalid-import isolation, and responsive layouts at 320–1440px. The earlier regional, domestic and survival browser regressions were also rerun successfully.
