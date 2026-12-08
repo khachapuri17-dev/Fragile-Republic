@@ -133,7 +133,7 @@ Classification is live and follows this priority:
 
 Each has **private, persistent personal loyalty** distinct from their faction's public loyalty. Campaign tactics and political settlements affect ministers differently. The UI shows ideology, statements, and qualitative conduct—not exact loyalty or numerical private deltas.
 
-A private consultation costs $3M, improves personal cooperation, and can occur once per minister per twelve months. Disloyal Finance leadership obstructs tax receipts. A minister with low loyalty can leak a cabinet memorandum, undermining institutions and exposing factional disputes. A military faction with loyalty <20 and influence ≥30, supported by a Defense minister with loyalty <35 for three consecutive months, can carry out a **palace coup**. This creates a junta and suspends elections; it does not erase the campaign.
+A private consultation costs $3M, improves personal cooperation, and can occur once per minister per twelve months. Disloyal Finance leadership obstructs tax receipts. A minister with low loyalty can leak a cabinet memorandum, undermining institutions and exposing factional disputes. Coups now use the hidden conspiracy and three-stage Coup Night systems below: there is no automatic junta transition from the old loyalty counter.
 
 Military arbitration is also an explicit player choice. Restoring civilian command requires a junta, Military Loyalty ≥40, Judicial Independence ≥50, and the council settlement cost/cooldown. Restoring the election timetable is a separate decision. A fair election victory dissolves military executive authority as well.
 
@@ -157,6 +157,81 @@ Strikes affect the **Capital Metropolis, Industrial Rustbelt, and Port Azure**: 
 
 Emergency rule sets the next election date to **none**, so months 96/144 do not silently trigger votes. It erodes all four pillars monthly and sustains foreign pressure even after the first strike ends. After six months, **Restore election timetable** calls an immediate election. A completed election starts a new 48-month term; resuming civilian command alone does not automatically schedule a vote. Emergency, faction, and cabinet consequences persist in saves.
 
+## Coup conspiracies and Coup Night
+
+This is a fictional, strategic political abstraction, not a reconstruction of a real coup or a tactical guide.
+
+### Hidden conspiracy phase
+
+Military High Command **or** Interior/Secret Police loyalty below **30%**, with faction influence **at least 20%**, can initiate a conspiracy. Progress depends on the depth of disloyalty, influence, and cabinet complicity. It recedes when the faction loses influence or regains sufficient loyalty. A brief dip below the threshold does not guarantee a coup.
+
+There is **no public conspiracy percentage or countdown**. Instead the Security Council receives dated intelligence reports: unusual troop/security movements, leaked officer memoranda or Interior directives, and unresolved ministerial resignations. Reports are evidence, not a guarantee that a plot has ended. Their underlying state persists in saves.
+
+One intelligence response can be approved every **two months**, directed at either network:
+
+| Response | Cost | Main trade-off |
+| --- | --- | --- |
+| Preemptive command purge | $6M | Disrupts the plot but reduces target loyalty, readiness, and judicial/media safeguards; increases factional fragmentation |
+| Retention/defense budget | $14M | Improves loyalty and private cooperation, but empowers the faction, raises corruption, and adds permanent $0.2M/month upkeep |
+| Rally constitutional loyalists | Free | More effective with public support ≥55%; weak backing below 35% exposes civilians to harm |
+| Independent civilian inquiry | $4M | A more limited disruption that strengthens courts/media instead of suspending safeguards |
+
+### Three stages of Coup Night
+
+A mature conspiracy triggers **Coup Night** and freezes monthly ticks, new investments, cabinet settlements, elections, and deployment orders. Closing the modal permits inspection, not bypass. The active crisis reopens after reload/import; each choice is checkpointed.
+
+1. **Legitimacy:** seek constitutional solidarity, rely on the Interior command, or open mediation. Relying on Interior during an Interior-led putsch is an explicitly adverse choice.
+2. **Allegiances:** offer a cross-party pact, fund the loyalist public payroll, or concede temporary security supervision.
+3. **Dawn:** assert civilian government, accept a security settlement, or preserve a provincial government after the loss of the capital.
+
+The crisis tracks public assessments of civilian authority, loyalist capacity, putsch initiative, negotiation channels, and civilian danger. Public support, institutions, coalition confidence, and the readiness/command loyalty of formations already in the capital shape the starting balance. Final requirements and costs are visible before selection. There is always a zero-cost path even when the treasury is negative.
+
+Four outcomes are possible:
+
+- **Civilian continuity:** authority and loyalist capacity overcome the putsch. The administration survives, but dissident remnants can organise in alienated provinces.
+- **Security tutelage:** sufficient negotiation (or a close authority balance) saves the administration under a military council or Interior directorate. Elections are suspended; institutional concessions persist.
+- **Provincial civil war:** with national control ≥35%, preserve a constitutional government outside the capital. Coup Loyalist Remnants seize the capital, the treasury suffers, and competing regional wars continue.
+- **Overthrow:** only after all three decisions, an unsuccessful attempt to retain power ends the administration at dawn.
+
+Civilian danger produces lasting harm/grievance. A resolved coup has a twelve-month cooldown before a new plot can mature. Remnants spawn only where political exclusion and weak control make organisation plausible; defeating a coup does not automatically create rebels in a settled, fully controlled province. If an election and a coup begin together, **Coup Night takes priority**, and a surviving civilian government must still resolve the pending vote.
+
+## Multi-sided civil war and regional deployments
+
+### Competing movements, not a generic rebel pool
+
+| Movement | Political character | Sources of persistence / accommodation |
+| --- | --- | --- |
+| Mountain Separatist Front (MSF) | Regional separatism | Exclusion and weak upland administration; meaningful regional autonomy reduces strength |
+| Agrarian Liberation Guerrillas (ALG) | Marxist agrarian insurgency | Land/income grievances and weak services; lower grievance and development reduce strength |
+| Coup Loyalist Remnants (CLR) | Authoritarian restoration | Dissident military/security networks following a fractured coup; stronger command loyalty undermines recruitment |
+
+Every region stores separate strength for all three movements. Its existing **Insurgent Strength** indicator is their sum, clamped to 100—not an additional hidden pool. Small starting numbers represent latent networks; organised fronts expand where high grievance and low control create an opening. Region/terrain and institutional grievances matter; ethnic identity is not an insurgency rule.
+
+The monthly simulation supports:
+
+- Seeded **ambushes** on supply/civilian transport routes, reducing readiness or commerce and local trust.
+- **Parallel taxation**, which diverts public revenue and raises grievance.
+- **Capital capture** when a dominant movement is sufficiently strong and government control collapses. Captured administrations reduce tax receipts and local authority.
+- **Adjacent-province spread**, conditioned on local grievance and control, not teleportation across the map.
+- **Clashes between movements** competing in the same region, with losses on both sides and civilian costs.
+- Return of civil administration after effective protection or a sufficiently strong political settlement.
+
+Select **Civil-war fronts** in the map overlay. Colours identify governments/movements/militias; dashed borders mark regional capitals outside civilian government control. The inspector shows local group strengths, capital ownership, civilian harm, and militia autonomy. The movement roster and expandable field ledger record attacks, levies, territorial changes, abuses, and militia patronage.
+
+### Eight deployable formations
+
+There are **three National Army divisions, two Interior formations, and three Local Militia networks**, initially in reserve. Choose an operational region (or click it on the map), then Deploy. The Security Council has its own **Advance one month** shortcut.
+
+| Force | Mobilisation | Monthly committed upkeep | Trade-offs |
+| --- | --- | --- | --- |
+| National Army | $4M | $0.6M | Strongest formation; difficult terrain slows arrival and reduces effectiveness; command loyalty matters; combat risks collateral harm |
+| Interior Paramilitaries | $3M | $0.4M | Rapid deployment; coercive operations risk human-rights abuses, distrust, erosion of judicial safeguards, and foreign condemnation |
+| Local Militias | $1.5M | $0.16M | Cheap local protection, but persistent armed patronage can impose parallel taxes and become autonomous warlord rule |
+
+Orders take **1–2 monthly ticks**. Moving formations cannot protect their old location. Readiness affects suppression and recovers in reserve; heavily depleted formations withdraw for reconstitution. There are no instantaneous redeployments, duplicate free armies, or unlimited units. Mobilisation requires funds; recalling a formation is free even in a deficit.
+
+Civilian harm and militia autonomy are persistent 0–100 indices, not casualty counts. Recalls do **not** erase them. Independent courts reduce operational harm; functioning services, regional settlements, disarmament, and reintegration address recruitment and militia autonomy. Force commitments and retention guarantees appear in monthly expenditure; parallel taxes and lost-capital receipts appear in the Security Council's financial assessment.
+
 ## Mandate and endings
 
 A successful long-term renewal requires national control ≥ 70%, support ≥ 65%, development ≥ 55, insurgency < 15%, institutional strength ≥60, and a Fragile Democracy or Federal Republic when the 180th month completes. Other full-length endings distinguish survival from an unfinished transition.
@@ -166,17 +241,18 @@ The campaign can end early if:
 - National control remains **below 20% for six consecutive months**: state fragmentation.
 - Treasury remains **below −$100M for three consecutive months**: fiscal collapse.
 - The government receives **less than 50% of the official vote**: electoral defeat and transfer of power.
+- All three Coup Night decisions conclude with an unsuccessful survival strategy: overthrow at dawn. A coup beginning is not an immediate game over.
 
 The final report pauses all time controls and leaves the map and campaign record available for inspection/export.
 
 ## Saving and privacy
 
-- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. Elections, timetable restoration, council settlements, and minister consultations also create checkpoints. A banner/footer indicates save status.
-- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, faction dynamics, cabinet loyalties, architecture, election state, and history. It works between annual autosaves.
+- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. Elections, timetable restoration, council settlements, minister consultations, intelligence responses, deployment orders, and each Coup Night stage also create checkpoints. The start of Coup Night is saved even outside January. A banner/footer indicates save status.
+- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, faction dynamics, cabinet loyalties, architecture, election state, hidden conspiracies, an unresolved Coup Night, named movements, capital ownership, formations, readiness, civilian harm, militia autonomy, and history. It works between annual autosaves.
 - **Import JSON:** choose a file or paste JSON. Saves are limited to 500 KB, version-checked, and validated for regions, finite numeric ranges, project identifiers, prerequisites, dates, and outcomes **before** replacing your game. A successful import is paused and becomes the new local checkpoint.
 - Unknown imported fields are discarded; journal text is escaped before rendering. Bad JSON and invalid saves do not change the active campaign.
-- Local storage can be disabled or full. The game remains playable and explains when export is needed. Version-1 regional saves migrate automatically: economic and regional progress is retained, pillars are reconstructed from initiative coverage, and factions/ministers start at their baseline. No historical elections are fabricated. Earlier single-crisis games use an incompatible format. The current save schema is version 2.
-- Cabinet loyalty is hidden **in the UI**, not encrypted. This is a client-side game; exported saves and browser developer tools contain its underlying state.
+- Local storage can be disabled or full. The game remains playable and explains when export is needed. Version-1 regional saves migrate automatically: economic and regional progress is retained, pillars are reconstructed from initiative coverage, and factions/ministers start at their baseline. No historical elections are fabricated. Earlier single-crisis games use an incompatible format. Version-2 political saves retain their factions, ministers, elections, and existing ruling order. Both formats inherit named movement strengths from the old regional totals, put formations in reserve, and begin with no invented coups or battles. The current save schema is version 3.
+- Cabinet loyalty and conspiracy progress are hidden **in the UI**, not encrypted. This is a client-side game; exported saves and browser developer tools contain its underlying state.
 - No external assets, tracking, remote scripts, API calls, or credentials. Everything stays in your browser unless you export/share a save.
 
 ## Tests
@@ -187,8 +263,12 @@ Node.js 18+; no test dependencies:
 node --test tests/game.test.cjs
 ```
 
-The 41 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, palace coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
+The 63 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, palace coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
 
 Desktop/mobile Chromium checks also exercise all SVG regions, keyboard activation, overlays, funding, 1×/2×/pause/step with a virtual clock, native JSON download/file import, invalid-import isolation, January autosave/reload, corrupt storage, dialogs, and viewport widths from 320 to 1440 pixels.
 
 Domestic-affairs browser checks additionally exercise the complete council/cabinet UI, automatic election interruption, pending-election reloads, all five campaign choices, strike/split consequences, emergency rule across a missed cycle, timetable restoration, fair defeat, junta classification, and responsive political panels/election dialogs.
+
+Survival tests also cover both conspiracy sponsors, warning thresholds, countermeasures/cooldowns, all three Coup Night stages and four outcomes, free choices under insolvency, simultaneous coup/election priority, deployment/transit/recall, force-specific consequences, persistent militia warlordism, ambushes, taxation, capture/recapture, adjacent spread, inter-movement clashes, human-rights reports, deterministic mixed campaigns, strict version-3 validation, and version-2 migration.
+
+Survival browser checks exercise actual mobilisation/arrival/recall controls, front overlays and capital capture, intelligence responses, automatic crisis interruption, stage reload/export/import, all coup outcomes, remnant generation, simultaneous electoral priority, and responsive security panels/crisis dialogs at 320–1440 pixels.
