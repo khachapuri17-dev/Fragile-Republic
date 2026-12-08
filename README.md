@@ -27,7 +27,9 @@ Open the port-3000 preview, or `http://localhost:3000` when running on your own 
 7. When a national election interrupts time, choose a campaign strategy. Closing the briefing lets you inspect the state, but does not bypass the election.
 8. Open **Foreign Affairs** to choose an alignment, review signed bloc standings, and negotiate aid, loans, security contracts or counter-intelligence mandates. The top-of-page diplomatic banner links directly to it.
 9. If the treasury crosses −$60M, resolve the mandatory IMF decision; closing its briefing does not bypass it.
-10. Use the **Field manual** in the header for the full rules. Export before taking a break between annual autosaves.
+10. Use **Peace & Reconciliation** to open secret talks, select terms, and fund actual implementation. Check the **Cabinet Crisis Desk** when a triggered dilemma pauses the clock.
+11. Open **History & Legacy** in the footer for a provisional record, or from the final assessment for the historical verdict.
+12. Use the **Field manual** in the header for the full rules. Export before taking a break between annual autosaves.
 
 ### Time controls
 
@@ -274,9 +276,76 @@ A new IMF crisis cannot trigger for **eighteen months**. Persistently unpayable 
 
 If crises coincide, priority is **Coup Night → IMF ultimatum → national election**. A surviving civilian administration must resolve every remaining decision; neither a bailout nor closing a dialog silently skips an election. A terminal overthrow/fragmentation ends the debt briefing as well. The final campaign month never starts a new bailout.
 
+## Peace process and reconciliation
+
+The peace system is a fictional synthesis of comparative negotiated transitions: secret contact, political guarantees, demobilisation, victim rights, spoilers and implementation. It is not a claim that Colombia, Northern Ireland, or any other real peace process can be reduced to one formula.
+
+### From secret channel to signed text
+
+Each of the three named movements has its own process. A counterpart becomes eligible when its population-weighted national strength is **1–18%**, or after **eighteen consecutive stalemate months** (strength ≥4% and monthly change under 2 points). An extinguished organisation cannot provide a negotiating delegation.
+
+Opening secret talks costs **$3M**. Allow one monthly tick between negotiating decisions. Talks have twelve months to produce an agreed text; otherwise intermediaries close the channel. Prepare a package of specific terms:
+
+| Term | Upfront funding | Military-loyalty backlash | Main commitment |
+| --- | --- | --- | --- |
+| Rebel Amnesty | $3M | −7 | Conditional amnesty for political offences, **not** blanket immunity for grave crimes; opens political participation |
+| Disarmament Programs | $8M | −2 | Monitored weapons collection, reintegration, recurring delivery; required for completed demobilisation |
+| Regional Autonomy | $5M | −9 | Civilian regional guarantees; especially important to the Mountain Separatist Front; autonomy pillar +8 |
+| Truth & Reconciliation Commissions | $6M | −6 | Victim testimony, preserved evidence, individual accountability; stronger courts/institutions and gradual repair of civilian harm |
+
+The live forecast shows a **deterministic delegation acceptance score** (needs **65/100**), funding and total military backlash before you submit. Weakness, trust, movement goals, and the actual terms matter. Separatists are especially reluctant to accept a text without autonomy. Harsh disarmament-only demands usually fail.
+
+Rejected offers spend no implementation funds, reduce trust, and consume a negotiating attempt. A second rejection—or extremely low trust—collapses talks. A collapsed or abandoned process has a **twelve-month cooling-off period**. A government withdrawal can remobilise networks covered by an existing accord.
+
+An accepted full package costs $22M upfront and **24 military-loyalty points**. Civic/regional partners welcome a settlement while centralist/security patrons lose influence over its terms. Generous packages also advance hidden military plotting; if military loyalty falls below the existing conspiracy threshold, an ordinary multi-stage Coup Night can follow. Signing peace never grants immunity from domestic politics.
+
+### Delivery, spoilers and an end to armed competition
+
+A signature does **not** instantly delete rebels. An active accord costs **$0.15M/month**, plus $0.45M for disarmament, $0.20M for autonomy and $0.25M for truth commissions: **$1.05M/month** for all four terms. These costs are part of national expenditure.
+
+- A funded disarmament process usually needs **at least 25 monthly ticks** and movement strength ≤3% for independent certification. Deficits halve delivery speed.
+- Without a disarmament commitment, progress stops at **75%**: an armed truce is not completed demobilisation.
+- Negotiated implementation reduces the signatory’s existing regional networks, not other factions. Local grievance/support improve; truth provisions repair recorded harm; reintegration reduces militia autonomy.
+- A signatory’s occupied capital can return to civilian government through monitored settlement rather than combat.
+- Every six months, monitors can flag coercive Interior/mercenary deployments in harmed accord regions, proxy interference, or severely eroded trust. **Three serious compliance violations** collapse an accord and can remobilise networks.
+- Implemented accords remain in the record. Foreign spoilers and unrelated movements can still exist; a national peace is judged against actual remaining violence and institutions.
+
+At month 180, **at least two implemented settlements**, national control/support ≥55%, insurgency <12%, judicial independence ≥50%, and a functioning democracy unlock the distinct **negotiated republic** ending. Survival alone, or two signatures without delivery, is insufficient.
+
+## Branching cabinet crisis deck
+
+The standalone file contains **65 fully authored scenarios with 195 distinct response outcomes**, including **eight causal follow-up scenarios**. Examples include oligarch offshore files, a popular general demanding a cabinet ministry, hyperinflation bread riots, border refugees, a military helicopter crash, an assassination attempt, mass graves, competing land claims, unpaid nurses, sanctions blocking insulin, child soldiers, election observers, torture evidence, bilingual education, and peace-process spoilers.
+
+Eighteen trigger families check actual corruption, prices, wars, services, regime institutions, elections, debt, sanctions, foreign alignment, militia power, resources, disasters and active peace channels. A seed selects among eligible unseen cases; a follow-up requires a **specific earlier choice**, not merely another year passing. For example:
+
+- Prosecuting the offshore oligarch can lead to a politically charged trial.
+- Giving a general a ministry can produce an officers’ political caucus.
+- Restoring a radio licence can lead to that station exposing your own ally.
+- Funding land restitution can yield a ruling against your own supporters.
+- An independent archive can reveal an informer within your coalition.
+- Bilingual education, contractor accountability and joint employment each have their own follow-up tests.
+
+From month six, a new case can arrive **no more often than every six months**, never repeating a resolved scenario. You will not see all 65 paths in a single 180-month campaign. The UI pauses the clock, checkpoints the case, and shows a prominent **Review cabinet dilemma** banner. The Crisis Desk displays each response’s outcome and numeric trade-offs before selection.
+
+Narrative dilemmas use **three-month deadlines**, not another indefinite national lock. You may choose immediately or deliberately advance time. At the deadline, the cabinet applies the published **third, cash-free fallback**, funded within existing appropriations; there is no hidden random choice or surprise unaffordable bill. Higher-priority Coup Night, IMF and election decisions block narrative responses and defer automatic resolution. Cases unresolved when an administration ends remain explicitly unresolved in its ledger. Event effects can change finances, prices, institutions, faction loyalties, regional conditions, armed strength, militia autonomy, bloc standing and active peace trust.
+
+## History & Legacy Ledger
+
+The final assessment—whether after fifteen years, electoral defeat, fiscal collapse, fragmentation or overthrow—links to a dedicated **History & Legacy Ledger**. The footer also opens a provisional archive during play. It contains:
+
+- A durable **regime timeline**, including immediate political transitions.
+- Each war’s tracked period, peak weighted movement strength, active months, regional-capital captures and foreign proxy shipments.
+- Every retained national election: fair or manipulated method, official/underlying vote and outcome.
+- Resolved Coup Nights, sponsors, outcomes and civilian danger.
+- Peace terms, negotiating/implementation status and delivered settlements.
+- All narrative choices, automatic fallbacks, causal follow-ups and unresolved dilemmas.
+- Persistent milestone records and a historical verdict weighing legitimate transfer, institutions, negotiated peace, coercion and the actual ending—not simply how long the ruler survived.
+
+This archive is separate from the short, rolling journal and operational field ledgers. Export from the ledger preserves the complete campaign JSON. Civilian-harm values are indices, **not casualty counts**. Upgraded saves explicitly state when durable tracking began; missing regimes, wars, battles or events are never fabricated.
+
 ## Mandate and endings
 
-A successful long-term renewal requires national control ≥ 70%, support ≥ 65%, development ≥ 55, insurgency < 15%, institutional strength ≥60, and a Fragile Democracy or Federal Republic when the 180th month completes. Other full-length endings distinguish survival from an unfinished transition.
+A successful long-term renewal requires national control ≥ 70%, support ≥ 65%, development ≥ 55, insurgency < 15%, institutional strength ≥60, and a Fragile Democracy or Federal Republic when the 180th month completes. Other full-length endings distinguish survival from an unfinished transition; completed formal settlements can instead earn the negotiated-republic outcome described above.
 
 The campaign can end early if:
 
@@ -289,11 +358,11 @@ The final report pauses all time controls and leaves the map and campaign record
 
 ## Saving and privacy
 
-- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. Elections, timetable restoration, council settlements, minister consultations, intelligence responses, deployment orders, diplomatic agreements, counter-intelligence mandates, IMF decisions, and each Coup Night stage also create checkpoints. The start of Coup Night and an IMF crisis is saved even outside January. A banner/footer indicates save status.
-- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, faction dynamics, cabinet loyalties, architecture, election state, hidden conspiracies, an unresolved Coup Night, named movements, capital ownership, formations, readiness, civilian harm, militia autonomy, bloc standings, sanctions, debt and contracts, foreign evidence/pacts, an unresolved IMF crisis, and history. It works between annual autosaves.
+- **Annual autosave:** the initial January 1995 state, then the start of each subsequent January, plus any campaign ending. Elections, timetable restoration, council settlements, minister consultations, intelligence responses, deployment orders, diplomatic agreements, counter-intelligence mandates, IMF decisions, peace negotiations, narrative responses, and each Coup Night stage also create checkpoints. The start of Coup Night and an IMF crisis are saved even outside January. A banner/footer indicates save status.
+- **Export JSON:** downloads the exact current campaign, including region stats, projects, budget, recent purchase pressure, deterministic random seed, faction dynamics, cabinet loyalties, architecture, election state, hidden conspiracies, an unresolved Coup Night, named movements, capital ownership, formations, readiness, civilian harm, militia autonomy, bloc standings, sanctions, debt and contracts, foreign evidence/pacts, an unresolved IMF crisis, peace agreements/implementation, pending narrative cases/decisions, durable legacy records, and history. It works between annual autosaves.
 - **Import JSON:** choose a file or paste JSON. Saves are limited to 500 KB, version-checked, and validated for regions, finite numeric ranges, project identifiers, prerequisites, dates, and outcomes **before** replacing your game. A successful import is paused and becomes the new local checkpoint.
 - Unknown imported fields are discarded; journal text is escaped before rendering. Bad JSON and invalid saves do not change the active campaign.
-- Local storage can be disabled or full. The game remains playable and explains when export is needed. Version-1 regional saves migrate automatically: economic and regional progress is retained, pillars are reconstructed from initiative coverage, and factions/ministers start at their baseline. No historical elections are fabricated. Earlier single-crisis games use an incompatible format. Version-2 political saves retain their factions, ministers, elections, and existing ruling order. Both formats inherit named movement strengths from the old regional totals, put formations in reserve, and begin with no invented coups or battles. Version-3 survival saves retain all regional wars and coup records. Version-1/2/3 saves begin with neutral foreign records: no fabricated debts, grants, sanctions, proxy attacks, or IMF history. The current save schema is version 4.
+- Local storage can be disabled or full. The game remains playable and explains when export is needed. Version-1 regional saves migrate automatically: economic and regional progress is retained, pillars are reconstructed from initiative coverage, and factions/ministers start at their baseline. No historical elections are fabricated. Earlier single-crisis games use an incompatible format. Version-2 political saves retain their factions, ministers, elections, and existing ruling order. Both formats inherit named movement strengths from the old regional totals, put formations in reserve, and begin with no invented coups or battles. Version-3 survival saves retain all regional wars and coup records. Version-1/2/3 saves begin with neutral foreign records: no fabricated debts, grants, sanctions, proxy attacks, or IMF history. Version-4 foreign-policy saves retain those systems unchanged. Version-1/2/3/4 saves start with no invented peace talks or narrative decisions; their durable legacy archive is clearly marked as beginning at the imported month. The current save schema is version 5.
 - Cabinet loyalty and conspiracy progress are hidden **in the UI**, not encrypted. This is a client-side game; exported saves and browser developer tools contain its underlying state.
 - No external assets, tracking, remote scripts, API calls, or credentials. Everything stays in your browser unless you export/share a save.
 
@@ -305,7 +374,7 @@ Node.js 18+; no test dependencies:
 node --test tests/game.test.cjs
 ```
 
-The 89 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, three-stage coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
+The 118 dependency-free tests cover script syntax, map connectivity and demographics, weighted metrics, all initiative durations, gradual delivery, fixed priority regions, prerequisites and purchase guards, inflation pacing, revenue/upkeep/corruption, annual checkpoints, full 180-month campaigns, all collapse rules, insurgent spillover, deterministic restoration, strict import validation, inert imported text, regime classification, faction/influence bounds, coalition gridlock, private minister persistence, consultations/leaks, three-stage coups, all election strategies, exactly-once vote resolution, indefinite emergencies/restoration, electoral defeat, and version-1 save migration.
 
 Desktop/mobile Chromium checks also exercise all SVG regions, keyboard activation, overlays, funding, 1×/2×/pause/step with a virtual clock, native JSON download/file import, invalid-import isolation, January autosave/reload, corrupt storage, dialogs, and viewport widths from 320 to 1440 pixels.
 
@@ -329,3 +398,15 @@ node tests/geopolitics.browser.cjs
 ```
 
 Use `BASE_URL` for another server URL. Optional `SCREENSHOT_DIR` writes desktop and mobile screenshots outside the repository. Browser checks cover real diplomacy/contract/intelligence buttons, timed IMF interruption, all crisis locks, native export/import/reload, both sovereign choices, coup→IMF→election priority, migration, invalid-import isolation, and responsive layouts at 320–1440px. The earlier regional, domestic and survival browser regressions were also rerun successfully.
+
+### Peace, narrative and endgame verification
+
+Resolution tests cover secret-channel eligibility, prolonged stalemate, paced offers, affordability, rejection/collapse, all four terms and military backlash, hardline conspiracy activation, recurring upkeep, slow demobilisation, armed-truce caps, compliance failure, expiry/withdrawal, negotiated recapture, the formal peace ending, all **195** authored choice effects, causal follow-up eligibility, seeded draw/cooldown/deadline rules, crisis priority, durable legacy counters, deterministic restoration, schema-4 migration, strict invalid-save isolation and six seeded mixed peace/event/political campaigns with per-decision roundtrip checks.
+
+The additional dedicated browser suite uses the same Playwright setup:
+
+```sh
+node tests/resolution.browser.cjs
+```
+
+It exercises real checkbox packages and negotiations, rejection/collapse, signature/implementation/reload, two completed accords and the negotiated ending, native ledger export, actual overthrow access, timed event interruption/fallback, **all 65 scenario screens**, higher-priority crises, legacy migration, inert imported ledger text, and 320–1440px responsive panels/ledger dialogs. `BASE_URL` and `SCREENSHOT_DIR` work as in the geopolitics suite. All five browser regression suites were run for this release.
