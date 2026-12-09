@@ -1,8 +1,8 @@
 # Fragile Republic
 
-A self-contained, dark-mode political, counter-insurgency, and geopolitical strategy simulator with a live topographic war-room presentation. Govern the fictional post-authoritarian Republic of Valdoria for **180 monthly ticks, January 1995 through December 2009**.
+A self-contained, dark-mode political, counter-insurgency, and geopolitical strategy simulator with a live topographic war-room presentation. Govern the fictional post-authoritarian Republic of Valengrad for **180 monthly ticks, January 1995 through December 2009**.
 
-The setting draws on the institutional and regional challenges of 1990s transitions in Eastern Europe, Latin America, and Sub-Saharan Africa. Valdoria, its communities, and its geography are fictional; demographic identities do not determine insurgent recruitment.
+The setting draws on the institutional and regional challenges of 1990s transitions in Eastern Europe, Latin America, and Sub-Saharan Africa. Valengrad, its communities, and its geography are fictional; demographic identities do not determine insurgent recruitment.
 
 ## Play
 
@@ -45,18 +45,18 @@ Open the port-3000 preview, or `http://localhost:3000` when running on your own 
 
 The 12 regions contain **28.5 million** people across dense metropolitan areas, factory towns, agricultural districts, forests, mountains, river transport corridors, oil-producing wetlands, and a trafficking frontier:
 
-- Northvale Uplands
-- Industrial Rustbelt
-- Lake District
-- Ethnic Borderlands
-- Agrarian Heartland
-- Capital Metropolis
-- Central Riverlands
-- Ashen Highlands
-- Cedar Savannah
-- Port Azure
-- Oil-Rich Coast
-- Smuggling Frontier
+- Belovar
+- Zavodsk
+- Jezrava
+- Terek
+- Dornava
+- Krasnograd
+- Velimira
+- Kharak
+- Radomir
+- Port Karavel
+- Serebryansk
+- Dravik
 
 Each tracks Population Support, Government Control, Economic Development, Regional Grievance, and Insurgent Strength on 0–100 scales. National assessments are **population-weighted**, not simple regional averages. All five indicators can be selected as map overlays. Values are clamped to their valid range.
 
@@ -157,7 +157,7 @@ Five strategies are available:
 
 The underlying support estimate depends on regional support, coalition confidence, development, corruption, inflation, and external condemnation. The modal previews the deterministic official share after manipulation. **Less than 50% ends your administration**, even if you tried to rig the count. A fair loss is recorded as a transfer of power, not state collapse. Electoral expenses can create a deficit; there is always a free option, so an empty treasury cannot deadlock an election.
 
-Strikes affect the **Capital Metropolis, Industrial Rustbelt, and Port Azure**: lost production reduces revenue, while recurring local support/control losses and grievance increases persist through the strike. Striking regions are marked on the SVG map. Foreign condemnation reduces revenue, cabinet obstruction can add losses, and all political losses are shown in Domestic Affairs and the revenue forecast. Civic and other faction splits reduce coalition confidence beyond the direct electoral penalty.
+Strikes affect the **Krasnograd, Zavodsk, and Port Karavel**: lost production reduces revenue, while recurring local support/control losses and grievance increases persist through the strike. Striking regions are marked on the SVG map. Foreign condemnation reduces revenue, cabinet obstruction can add losses, and all political losses are shown in Domestic Affairs and the revenue forecast. Civic and other faction splits reduce coalition confidence beyond the direct electoral penalty.
 
 Emergency rule sets the next election date to **none**, so months 96/144 do not silently trigger votes. It erodes all four pillars monthly and sustains foreign pressure even after the first strike ends. After six months, **Restore election timetable** calls an immediate election. A completed election starts a new 48-month term; resuming civilian command alone does not automatically schedule a vote. Emergency, faction, and cabinet consequences persist in saves.
 
@@ -278,21 +278,22 @@ If crises coincide, priority is **Coup Night → IMF ultimatum → national elec
 
 ## War-room presentation and tactical map
 
-The visual upgrade is **presentation-only**: the entire version-5 simulation engine, economic balance, region adjacency, save format, political rules, peace processes and event deck remain unchanged. The map is a stylised fictional national chart, not a geospatial or tactical model of a real country.
+The visual upgrade is **presentation-only**: version-5 simulation mechanics, economic balance, region adjacency, save format, political rules, peace processes and event choices remain unchanged; only geographic display metadata and place-name text have changed. The map is a stylised fictional national chart, not a geospatial or tactical model of a real country.
 
 ### Topographic situation map
 
-- Twelve **curved regional boundaries** share deterministic edges, with a detailed national coastline instead of polygon-tile seams.
-- Winding rivers, tributaries and lakes; mountain ridge contours, forest marks and embedded terrain grain; coastal chart lines and national-border context.
-- A highway network connects the same neighbouring regions used by the simulation. Roads on the display do **not** introduce new movement links or change travel time.
-- Glowing regional city markers and a distinct capital star, regional labels and floating numeric assessment badges.
+- Twelve **hand-authored, unequal provinces** share exact curved edges following watersheds and the eastern ridge, rather than a perturbed rectangular grid.
+- A western estuary, deep bays, a hooked southwestern headland, southern peninsulas, and the Orava inland sea give the country an asymmetric silhouette.
+- The **Republic of Oakhaven** lies north of the land frontier; the **Federation of Valesia** borders the east. Shoreline and land-frontier styling are distinct.
+- Tiny city dots, a capital star at **Krasnograd**, and crisp proper names replace glowing hubs and numeric control badges. Terrain, communities and economic specialties appear only in the selected province's inspector.
+- No highways or order arrows cross the chart. Invisible adjacency-based paths remain solely for small civilian rollout indicators; these never create new movement links.
 - The **2× map zoom** focuses on the selected province; the crosshair resets to the whole country. It is especially useful on mobile. Region keyboard selection and the mobile region picker remain available.
 
 ### Live activity without hidden simulation changes
 
-- **Red threat rings** flag high insurgent strength; amber/red pulses also mark networks rising since the previous reading.
-- **Supply/construction dots** travel along roads when funded civilian initiatives are still rolling out. Routes are illustrative signals of existing project delivery, not additional logistics, resources or instant policy benefits.
-- **Smoke/protest symbols** identify high-grievance, low-support regions or active urban strikes. These are visual unrest indicators, not new casualties or unrecorded combat events.
+- **Subtle hatching**, clipped to a small subdistrict, indicates an administration outside civilian control or a recorded armed strength of at least 25 in a province with control below 45. It is an illustrative pocket, not a new territorial percentage or simulated front line.
+- **Supply/construction dots** travel on invisible routes only while funded civilian initiatives are rolling out. They add no logistics resources or instant benefits.
+- **Small incident pings** show only recorded ambushes, captures, clashes, warlord takeovers or recaptures from the current/previous month; protest marks require an actual active urban strike. High-risk statistics alone do not manufacture incidents.
 - **Clickable formation tokens** distinguish Army, Interior and militia units. Dotted frames mark transit. The force dock also exposes reserve formations, with full accessible names.
 - Click a token or dock chip to open an **orders briefing**: inspect readiness/status, choose a region or reserve, and confirm. Every command calls the existing deployment function: the same cash cost, upkeep, readiness, monthly travel time, recall rules and national-crisis locks apply. Tokens never teleport units.
 
@@ -300,7 +301,7 @@ Animations continue as atmosphere while the council is paused; **only monthly ti
 
 ### Tactical lenses
 
-Quick-click pills switch **Control, Population Support, Insurgency Heat, Economic Development, Ethnic Grievance**, or **Civil-war Fronts**. Terrain colours transition smoothly and city badges show the selected current metric. The compact dropdown remains as an alternative control and uses the same saved overlay identifiers.
+Quick-click pills switch **Control, Population Support, Insurgency Heat, Economic Development, Regional Grievance**, or **Civil-war Fronts**. Restrained provincial shading shows the selected assessment; exact values remain in the inspector, never in floating badges. The compact dropdown remains as an alternative control and uses the same saved overlay identifiers.
 
 The grievance lens visualises the existing **regional grievance** statistic—political exclusion, unmet services and harm. Ethnic identity is not a recruitment rule, and the visual label adds no ethnicity-based simulation mechanic.
 
@@ -451,12 +452,12 @@ It exercises real checkbox packages and negotiations, rejection/collapse, signat
 
 ### War-room visual verification
 
-Six additional Node tests verify the unchanged version-5 engine fingerprint, deterministic shared-edge geometry, bounded city anchors, exact highway/adjacency correspondence, saved lens compatibility, and accessible/reduced-motion/inert-text presentation hooks.
+Atlas Node tests verify the version-5 mechanics fingerprint after normalising only authorised display metadata and renamed narrative text, proper-name/ID consistency, deterministic shared-edge geometry, bounded city anchors, exact invisible-route/adjacency correspondence, saved lens compatibility, and accessible/reduced-motion/inert-text hooks. Existing version-5 saves retain their IDs and archives; legacy place names are translated only for display.
 
 ```sh
 node tests/warroom.browser.cjs
 ```
 
-The dedicated war-room suite uses the **native browser clock/compositor**, checks that cities lie inside their curved regions, and exercises every lens, keyboard selection/zoom, dynamic rings/unrest/rollouts, real unit-token mobilisation/transit/recall, ticker summaries, exactly-once modal decisions, national-crisis locks and 320–1440px panels/dialogs. It also checks that UI repainting changes no simulation state and that no external asset requests occur. `BASE_URL` and `SCREENSHOT_DIR` are supported as in the other browser suites. All six browser regressions pass for this visual release.
+The dedicated war-room suite uses the **native browser clock/compositor**, checks that cities lie inside their curved regions and sampled provinces tile the national outline without overlaps or gaps, and exercises every lens, keyboard selection/zoom, clipped armed pockets, verified incidents, active strikes and rollouts, real unit-token mobilisation/transit/recall, ticker summaries, exactly-once modal decisions, national-crisis locks and 320–1440px panels/dialogs. It also checks that UI repainting changes no simulation state and that no external asset requests occur. `BASE_URL` and `SCREENSHOT_DIR` are supported as in the other browser suites. All six browser regressions pass for this visual release.
 
 The optional sandbox Chromium path disables SwiftShader GPU emulation during headless tests; this avoids software-GPU screenshot stalls with layered SVG. Normal Playwright/desktop browsers use their standard renderer. This affects tests only, not gameplay or the standalone file.
