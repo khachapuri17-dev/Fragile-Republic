@@ -362,3 +362,25 @@ test('all twelve atlas names are proper places while simulation IDs and specialt
  assert.deepEqual(copy(E.REGIONS.map(r=>r.id)),['northvale','ironvale','lakes','marches','heartland','capital','riverlands','highlands','savannah','port','oilcoast','frontier']);
  for(const r of E.REGIONS){assert.equal(r.label.join(' '),r.name);assert.ok(r.terrain&&r.resource&&r.description);}
 });
+
+const districtAtlas=()=>vm.runInNewContext(script.slice(script.indexOf('// All cartography is a deterministic presentation layer.'),script.indexOf('let mapZoomed='))+';({SUBDISTRICTS,districtAssessments,unitDistrictStation,districtPath})',{E});
+test('district sandtable keeps the exact shipped Valengrad engine, geography and campaign schema',()=>{
+ assert.equal(require('node:crypto').createHash('sha256').update(script.split('/* UI */')[0]).digest('hex'),'1e6051f5069920c9016c6aff9f385a0295100eda41a85df217c2588a252e7673');
+ assert.equal(E.VERSION,5);assert.ok(html.includes('Karavel Sea'));assert.ok(html.includes('Orava'));
+});
+test('52 named districts subdivide all twelve provinces with valid bounded deterministic polygon cells',()=>{
+ const {SUBDISTRICTS:ds}=districtAtlas();assert.equal(ds.length,12);assert.equal(ds.flat().length,52);assert.equal(new Set(ds.flat().map(d=>d.name)).size,52);
+ for(let i=0;i<12;i++){assert.ok(ds[i].length>=4&&ds[i].length<=5);assert.ok(ds[i].reduce((n,d)=>n+d.slots.length,0)>=8);for(const d of ds[i]){assert.equal(d.region,E.REGIONS[i].id);assert.ok(d.polygon.length>=3);assert.ok(d.polygon.flat().every(Number.isFinite));assert.ok(!/rural farmlands|urban center|mountain pass/i.test(d.name));assert.ok(d.anchor.every(Number.isFinite));}}
+ assert.deepEqual(copy(ds[7].map(d=>d.name)),['Kharak Town','Vereshchagino','Stary Gora','Belaya Gorge','Akbulak']);
+});
+test('district control responds to actual provincial strengths and capital ownership without a second simulation',()=>{
+ const a=districtAtlas(),s=E.initial(),i=7,n=a.SUBDISTRICTS[i].length;s.war.fronts[i].strengths={mountain:0,rural:0,remnants:0};s.regions[i].insurgents=0;
+ assert.ok(a.districtAssessments(s,i).every(d=>d.status==='government'));s.war.fronts[i].strengths.mountain=65;s.regions[i].insurgents=65;
+ let assessments=a.districtAssessments(s,i);assert.equal(assessments.filter(d=>d.status==='insurgent').length,Math.floor(.65*n));assert.equal(assessments[0].status,'government');assert.ok(assessments.some(d=>d.status==='contested'));
+ s.war.fronts[i].capital='mountain';assert.equal(a.districtAssessments(s,i)[0].owner,'mountain');s.war.fronts[i].capital='militia';assert.equal(a.districtAssessments(s,i)[0].status,'contested');
+ const before=JSON.stringify(s),one=copy(a.districtAssessments(s,i)),two=copy(a.districtAssessments(s,i));assert.deepEqual(one,two);assert.equal(JSON.stringify(s),before);
+});
+test('named unit cantonments are stable through saves and use the ordered province during transit, never the old station',()=>{
+ const a=districtAtlas(),s=E.initial();for(let i=0;i<12;i++){for(const u of s.war.units){u.region=E.REGIONS[i].id;const station=a.unitDistrictStation(u,s);assert.ok(station);assert.equal(station.district.region,u.region);}const restored=E.validate(envelope(s));assert.deepEqual(copy(s.war.units.map(u=>a.unitDistrictStation(u,s))),copy(restored.war.units.map(u=>a.unitDistrictStation(u,restored))));}
+ const u=s.war.units[0];u.region='capital';u.target='highlands';u.eta=2;assert.equal(a.unitDistrictStation(u,s).district.region,'highlands');u.target=null;assert.equal(a.unitDistrictStation(u,s),null);
+});

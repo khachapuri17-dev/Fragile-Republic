@@ -291,7 +291,10 @@ The visual upgrade is **presentation-only**: version-5 simulation mechanics, eco
 
 ### Live activity without hidden simulation changes
 
-- **Subtle hatching**, clipped to a small subdistrict, indicates an administration outside civilian control or a recorded armed strength of at least 25 in a province with control below 45. It is an illustrative pocket, not a new territorial percentage or simulated front line.
+- **52 named clickable districts**, four or five per province, have dashed internal boundaries and individually shaded government, contested and red-hatched insurgent assessments. The exact existing province paths, coastline and both seas remain unchanged. District selection works with pointer, keyboard and large inspector buttons.
+- **Assessment, not invented precision:** district ownership is allocated deterministically from existing provincial armed strengths and capital ownership. It is not independently simulated local intelligence; the map and inspector explicitly disclose this limitation. Combat and orders remain provincial.
+- **Stable named cantonments** place A1–A3, S4–S5 and M6–M8 inside specific district polygons, never in water or across boundaries. Fixed formation/province assignments restore from existing version-5 saves. In-transit tokens mark the ordered destination with a dotted frame, not an already-arrived formation.
+- **3D Relief / Topo** reversibly adds perspective tilt, coastal elevation layers, eastern mountain-ridge shadows, contours and glowing city/unit pins. Flat mode remains available; reduced-motion disables transitions. Compact controls wrap above the map at mobile widths; 2× detail focuses the selected province.
 - **Supply/construction dots** travel on invisible routes only while funded civilian initiatives are rolling out. They add no logistics resources or instant benefits.
 - **Small incident pings** show only recorded ambushes, captures, clashes, warlord takeovers or recaptures from the current/previous month; protest marks require an actual active urban strike. High-risk statistics alone do not manufacture incidents.
 - **Clickable formation tokens** distinguish Army, Interior and militia units. Dotted frames mark transit. The force dock also exposes reserve formations, with full accessible names.
@@ -301,7 +304,7 @@ Animations continue as atmosphere while the council is paused; **only monthly ti
 
 ### Tactical lenses
 
-Quick-click pills switch **Control, Population Support, Insurgency Heat, Economic Development, Regional Grievance**, or **Civil-war Fronts**. Restrained provincial shading shows the selected assessment; exact values remain in the inspector, never in floating badges. The compact dropdown remains as an alternative control and uses the same saved overlay identifiers.
+Quick-click pills switch **Control, Population Support, Insurgency Heat, Economic Development, Regional Grievance**, or **Civil-war Fronts**. Restrained provincial shading shows the selected assessment; exact values remain in the inspector, never in floating badges. The floating dropdown has been removed; the compact top-bar pills use the same saved overlay identifiers and never cover provinces.
 
 The grievance lens visualises the existing **regional grievance** statistic—political exclusion, unmet services and harm. Ethnic identity is not a recruitment rule, and the visual label adds no ethnicity-based simulation mechanic.
 
@@ -461,3 +464,7 @@ node tests/warroom.browser.cjs
 The dedicated war-room suite uses the **native browser clock/compositor**, checks that cities lie inside their curved regions and sampled provinces tile the national outline without overlaps or gaps, and exercises every lens, keyboard selection/zoom, clipped armed pockets, verified incidents, active strikes and rollouts, real unit-token mobilisation/transit/recall, ticker summaries, exactly-once modal decisions, national-crisis locks and 320–1440px panels/dialogs. It also checks that UI repainting changes no simulation state and that no external asset requests occur. `BASE_URL` and `SCREENSHOT_DIR` are supported as in the other browser suites. All six browser regressions pass for this visual release.
 
 The optional sandbox Chromium path disables SwiftShader GPU emulation during headless tests; this avoids software-GPU screenshot stalls with layered SVG. Normal Playwright/desktop browsers use their standard renderer. This affects tests only, not gameplay or the standalone file.
+
+### District sandtable regression checks
+
+`node --test tests/game.test.cjs` includes district metadata, assessment, cantonment/save compatibility and an exact engine fingerprint. With the site served on port 3000 and Playwright installed, `node tests/sandtable.browser.cjs` verifies all 52 real pointer targets, sampled polygon tiling, keyboard inspection, control assessments, every formation in every province, actual redeployment, save/reload, reversible relief and 320–1600px layouts. Browser tests also accept `BASE_URL` and optional `SCREENSHOT_DIR`.
