@@ -1,1 +1,985 @@
-<h1>Loading game...</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fragile Republic — Stage 1</title>
+<!--
+  FRAGILE REPUBLIC — Stage 1
+  Single-file app. No build tools. Host on GitHub Pages as index.html.
+  CDNs: React 18, ReactDOM 18, Babel Standalone, Tailwind (Play CDN), Lucide (UMD).
+-->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { theme: { extend: { fontFamily: { mono: ['ui-monospace','SFMono-Regular','Menlo','Consolas','monospace'] } } } };
+</script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<script src="https://unpkg.com/lucide@0.263.1/dist/umd/lucide.min.js"></script>
+<style>
+  html, body { height: 100%; }
+  body {
+    background-color: #020617;
+    background-image:
+      linear-gradient(rgba(16,185,129,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16,185,129,0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .fog-layer {
+    background:
+      radial-gradient(circle at 30% 30%, rgba(148,163,184,.55), transparent 55%),
+      radial-gradient(circle at 75% 70%, rgba(100,116,139,.6), transparent 50%),
+      rgba(15,23,42,.72);
+    backdrop-filter: blur(1.5px);
+  }
+  .band-stripes {
+    background-image: repeating-linear-gradient(45deg, rgba(148,163,184,.65) 0 4px, rgba(148,163,184,.2) 4px 8px);
+  }
+  @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,.6); } 100% { box-shadow: 0 0 0 10px rgba(239,68,68,0); } }
+  .held { animation: pulseRing 1.6s infinite; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .news-new { animation: slideIn .4s ease-out; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .blink { animation: blink 1.2s infinite; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- ============================ GAME ENGINE (plain JS) ============================ -->
+<script>
+'use strict';
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dateLabel = (m) => MONTHS[m % 12] + ' ' + (2026 + Math.floor(m / 12));
+const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const GRID = 5;
+const VICTORY_TARGET = 20;      // provinces at >= 90 stability
+const SPEEDS = { 1: 1200, 2: 600, 3: 300 };
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const TERRAIN = {
+  Urban:    { icon: 'Building2', rollout: 1.0,  intel: 1.2, stab: 3.0, insurg: 0.7 },
+  Rural:    { icon: 'Wheat',     rollout: 1.25, intel: 1.0, stab: 2.0, insurg: 1.0 },
+  Mountain: { icon: 'Mountain',  rollout: 1.8,  intel: 0.6, stab: 1.0, insurg: 1.5 },
+};
+
+const LAYOUT = [
+  ['Karahn Peaks','Mountain'], ['Drazek Ridge','Mountain'], ['Mirovia','Rural'],        ['Tessaly','Rural'],        ['Port Halden','Urban'],
+  ['Ashgar Pass','Mountain'],  ['Volkan Heights','Mountain'], ['Bresk Plains','Rural'], ['Novigrad','Urban'],      ['Sel Farah','Rural'],
+  ['Zhandor','Rural'],         ['Kestrel Valley','Rural'],    ['Meridian City','Urban'],['Orlov Fields','Rural'],   ['Tarsis Range','Mountain'],
+  ['Hadrian Flats','Rural'],   ['Lumen Delta','Rural'],       ['Saravan','Urban'],      ['Ketterin Hills','Mountain'], ['Qaldur Gorge','Mountain'],
+  ['Ibrenn','Rural'],          ['Osmar Coast','Urban'],       ['Dunmere','Rural'],      ['Vashti Pass','Mountain'], ['Black Lantern','Mountain'],
+];
+
+/* ---------------------------------- INITIATIVES ---------------------------------- */
+const INITIATIVES = [
+  // ---- Civilian
+  { id:'water', tab:'civilian', name:'Clean Water', icon:'Droplets', cost:18, months:3, graft:0.10,
+    desc:'Wells, treatment plants and pipelines. Quick goodwill.',
+    effect:{ support:8, stability:6, hostility:-1 }, monthly:{ support:0.10 } },
+  { id:'clinics', tab:'civilian', name:'Rural Clinics', icon:'Stethoscope', cost:22, months:4, graft:0.10,
+    desc:'Basic care where there was none. Strongest in rural and mountain districts.',
+    effect:{ support:9, hostility:-3, stability:4 }, terrainBoost:{ Rural:1.3, Mountain:1.3 }, monthly:{ support:0.08 } },
+  { id:'schools', tab:'civilian', name:'Primary Schools', icon:'GraduationCap', cost:20, months:5, graft:0.10,
+    desc:'Slow burn: erodes recruitment pools year after year.',
+    effect:{ support:5, hostility:-4, stability:3 }, monthly:{ hostility:-0.20 } },
+  { id:'roads', tab:'civilian', name:'Road Network', icon:'Route', cost:30, months:6, graft:0.16,
+    desc:'Opens the province to trade, patrols and further rollouts.',
+    effect:{ intel:8, stability:5, support:2 }, taxBoost:0.20, monthly:{ intel:0.10 },
+    note:'Later rollouts there take 25% less time · +20% tax' },
+  { id:'microfinance', tab:'civilian', name:'Microfinance Loans', icon:'Coins', cost:16, months:3, graft:0.22,
+    desc:'Small loans for farmers and shopkeepers. Leaky, but cheap.',
+    effect:{ support:5, hostility:-4 }, taxBoost:0.15, monthly:{ support:0.06 },
+    note:'+15% tax · high graft leakage' },
+  { id:'telecom', tab:'civilian', name:'Telecom Towers', icon:'RadioTower', cost:24, months:4, graft:0.12,
+    desc:'Coverage means tips, reports and a clearer picture.',
+    effect:{ intel:14, support:3 }, taxBoost:0.05, monthly:{ intel:0.25 } },
+  // ---- Government
+  { id:'reps', tab:'government', name:'District Representatives', icon:'Users', cost:20, months:3, graft:0.12,
+    desc:'Locally elected liaisons feed intel back to the capital.',
+    effect:{ intel:15, support:4 }, monthly:{ intel:0.20 } },
+  { id:'acb1', tab:'government', name:'Anti-Corruption Bureau I', icon:'Scale', cost:26, months:4, graft:0.02,
+    desc:'Audit offices. Each province covered cuts spending leakage.',
+    effect:{ support:2, stability:2 }, note:'Oversight: up to −45% corruption growth nationwide' },
+  { id:'acb2', tab:'government', name:'Anti-Corruption Bureau II', icon:'BadgeCheck', cost:38, months:5, graft:0.02, requires:'acb1',
+    desc:'Prosecutors with teeth. Only where Bureau I already operates.',
+    effect:{ support:3, stability:3 }, note:'Requires Bureau I · −60% growth · actively purges graft' },
+  { id:'pr', tab:'government', name:'Public Relations Office', icon:'Megaphone', cost:17, months:3, graft:0.10,
+    desc:'Counter-narrative and visible government competence.',
+    effect:{ support:7, hostility:-1 }, monthly:{ support:0.12 }, repBonus:0.015,
+    note:'Small monthly Reputation gain per office' },
+  { id:'census', tab:'government', name:'Regional Census', icon:'ClipboardList', cost:14, months:3, graft:0.08,
+    desc:'Counts people, villages and strangers. Lifts the fog fast.',
+    effect:{ intel:30 }, monthly:{ intel:0.10 } },
+  // ---- Security & Advisors
+  { id:'police', tab:'security', name:'Local Police Force', icon:'Siren', cost:28, months:4, graft:0.15, upkeep:0.08, insurgentDrain:2.5,
+    desc:'Garrisons and patrols. Works even in contested provinces.',
+    effect:{ hostility:-8, insurgents:-12, stability:4, support:-2 }, monthly:{ hostility:-0.12 },
+    note:'Can deploy under insurgent control · −2.5 insurgents/mo' },
+  { id:'border', tab:'security', name:'Border Checkpoints', icon:'Anchor', cost:25, months:4, graft:0.12, upkeep:0.06, insurgentDrain:0.5, infiltrationMult:0.4,
+    desc:'Chokes weapons and recruits crossing between provinces.',
+    effect:{ insurgents:-6, hostility:-3, support:-1 }, note:'Insurgent growth ×0.4 · −0.5 insurgents/mo · deploys under control' },
+  { id:'liaison', tab:'security', name:'Foreign Aid Liaison', icon:'HeartHandshake', cost:20, months:3, graft:0.05, repBonus:0.01,
+    desc:'Advisors who keep donors engaged and aid flowing.',
+    effect:{ support:1 }, note:'Up to +90% international aid when nationwide' },
+  { id:'subsidies', tab:'security', name:'Emergency Subsidies', icon:'Banknote', cost:12, months:1, graft:0.30, repeatable:true, inflationKick:5,
+    desc:'Cash and food handouts. Fast, repeatable, and inflationary.',
+    effect:{ support:6, hostility:-3, stability:3 }, note:'Repeatable · +5% inflation per purchase' },
+];
+const INIT_BY_ID = {};
+INITIATIVES.forEach((i) => { INIT_BY_ID[i.id] = i; });
+
+const costMult = (inflation) => 1 + (inflation / 100) * 1.2;
+
+/* ---------------------------------- STATE ---------------------------------- */
+const isHeld = (r) => r.insurgents >= 55 && r.hostility > r.support;
+
+function createInitialState() {
+  const rng = mulberry32(20260101);
+  const R = (a, b) => a + rng() * (b - a);
+  const regions = LAYOUT.map(([name, terrain], i) => {
+    let p;
+    if (i === 12) {
+      p = { population: 980, intel: 88, support: 72, hostility: 12, stability: 82, insurgents: 0 };
+    } else if (terrain === 'Urban') {
+      p = { population: R(420, 900), intel: R(40, 60), support: R(42, 56), hostility: R(28, 44), stability: R(38, 54), insurgents: rng() < 0.3 ? R(4, 12) : 0 };
+    } else if (terrain === 'Rural') {
+      p = { population: R(160, 380), intel: R(28, 44), support: R(36, 50), hostility: R(32, 48), stability: R(30, 44), insurgents: R(0, 18) };
+    } else {
+      p = { population: R(40, 130), intel: R(10, 24), support: R(20, 34), hostility: R(58, 74), stability: R(8, 22), insurgents: R(30, 60) };
+    }
+    const r = {
+      id: i, name, terrain, x: i % GRID, y: Math.floor(i / GRID),
+      population: Math.round(p.population), intel: Math.round(p.intel), support: Math.round(p.support),
+      hostility: Math.round(p.hostility), stability: Math.round(p.stability), insurgents: Math.round(p.insurgents),
+      activeRollouts: [], built: {}, unstableMonths: 0, fullyStable: false, held: false,
+    };
+    r.held = isHeld(r);
+    return r;
+  });
+  return {
+    month: 0, budget: 42, reputation: 65, inflation: 2, corruption: 5,
+    regions, programs: [], purchaseLog: [], graft: 0,
+    news: [
+      { id: 2, date: dateLabel(0), text: 'Command online. Press ▶ to begin the campaign.', tone: 'info' },
+      { id: 1, date: dateLabel(0), text: 'Briefing: insurgent cells are entrenched in the mountain provinces. Fund initiatives, stabilize provinces, keep the Republic solvent.', tone: 'info' },
+    ],
+    nid: 3, pid: 1, status: 'playing', endReason: '',
+  };
+}
+
+const neighbors = (i) => {
+  const x = i % GRID, y = Math.floor(i / GRID), o = [];
+  if (x > 0) o.push(i - 1);
+  if (x < GRID - 1) o.push(i + 1);
+  if (y > 0) o.push(i - GRID);
+  if (y < GRID - 1) o.push(i + GRID);
+  return o;
+};
+
+/* ------------------------------ MONTHLY FLOWS (deterministic) ------------------------------ */
+function computeFlows(s) {
+  const R = s.regions, N = R.length;
+  const cnt = (id) => R.reduce((n, r) => n + (r.built[id] ? 1 : 0), 0);
+  const oversight = Math.min(0.9, (cnt('acb1') / N) * 0.45 + (cnt('acb2') / N) * 0.6);
+  const stabilized = R.filter((r) => r.stability >= 75).length;
+  const held = R.filter(isHeld).length;
+  const lingering = R.filter((r) => r.stability < 50 && r.unstableMonths >= 24).length;
+
+  let tax = 0, upkeep = 0.6;
+  R.forEach((r) => {
+    let boost = 1;
+    Object.keys(r.built).forEach((id) => {
+      const it = INIT_BY_ID[id];
+      boost += it.taxBoost || 0;
+      upkeep += it.upkeep !== undefined ? it.upkeep : 0.03;
+    });
+    tax += (r.population / 1000) * Math.pow(r.stability / 100, 1.5) * 1.4 * boost;
+  });
+  tax *= 1 - (s.inflation / 100) * 0.5;
+  const aid = (0.4 + 2.6 * s.reputation / 100) * (1 - Math.min(0.85, (s.corruption / 100) * 1.4)) * (1 + 0.9 * cnt('liaison') / N);
+
+  const mk = (items) => {
+    const f = items.filter((x) => Math.abs(x[1]) >= 0.005);
+    return { items: f, total: f.reduce((a, x) => a + x[1], 0) };
+  };
+
+  const budget = mk([
+    ['Tax revenue', tax],
+    ['Stabilization dividend', 0.5 * stabilized],
+    ['International aid', aid],
+    ['Administration & upkeep', -upkeep],
+  ]);
+  const c = s.corruption;
+  const reputation = mk([
+    ['Diplomatic goodwill', 0.10],
+    ['Stabilized provinces', 0.04 * stabilized],
+    ['Public Relations Offices', 0.015 * cnt('pr')],
+    ['Foreign liaison network', 0.01 * cnt('liaison')],
+    ['Insurgent-held provinces', -0.12 * held],
+    ['Provinces stuck unstable', -0.03 * lingering],
+    ['Corruption scandals', -(c * 0.012 + Math.max(0, c - 25) * 0.02)],
+    ['Inflation unrest', -Math.max(0, s.inflation - 30) * 0.02],
+    ['Unpaid salaries (deficit)', s.budget < 0 ? -0.4 : 0],
+  ]);
+  const inflation = mk([['Price stabilization', -Math.min(0.8, Math.max(0, s.inflation - 1))]]);
+  const corruption = mk([
+    ['Unaudited spending', s.graft * 0.3 * (1 - oversight)],
+    ['Patronage networks', 0.10 * (1 - oversight)],
+    ['Insurgent smuggling', 0.03 * held],
+    ['Anti-corruption purges', -0.03 * cnt('acb2')],
+  ]);
+  return { budget, reputation, inflation, corruption, oversight, stabilized, held };
+}
+
+/* ------------------------------ PURCHASING ------------------------------ */
+function quote(s, init, regionId) {
+  const R = s.regions;
+  const eligible = (r) =>
+    (init.repeatable || !r.built[init.id]) &&
+    !r.activeRollouts.some((a) => a.initId === init.id) &&
+    !s.programs.some((p) => p.initId === init.id && p.queue.includes(r.id)) &&
+    (!init.requires || r.built[init.requires]);
+  let targets;
+  if (regionId !== null && regionId !== undefined) targets = eligible(R[regionId]) ? [regionId] : [];
+  else targets = R.filter(eligible).map((r) => r.id);
+  const raw = (regionId !== null && regionId !== undefined)
+    ? Math.max(3, init.cost * 0.3)
+    : init.cost * Math.max(0.3, targets.length / R.length);
+  const cost = Math.round(raw * costMult(s.inflation) * 10) / 10;
+  return { targets, cost };
+}
+
+function withNews(s, items) {
+  let nid = s.nid;
+  const added = items.slice().reverse().map((n) => ({ id: nid++, date: dateLabel(s.month), text: n.text, tone: n.tone || 'info' }));
+  return { ...s, news: added.concat(s.news).slice(0, 80), nid };
+}
+
+function buy(s, initId, regionId) {
+  if (s.status !== 'playing') return s;
+  const init = INIT_BY_ID[initId];
+  const q = quote(s, init, regionId);
+  if (!q.targets.length) return withNews(s, [{ text: init.name + ': no eligible provinces.', tone: 'warn' }]);
+  if (s.budget < q.cost) return withNews(s, [{ text: 'Treasury cannot cover ' + init.name + ' ($' + q.cost.toFixed(1) + 'M needed).', tone: 'warn' }]);
+
+  const isRegion = regionId !== null && regionId !== undefined;
+  const recent = s.purchaseLog.filter((m) => s.month - m < 3).length;
+  const spike = q.cost * 0.16 * (1 + 0.5 * recent) + (init.inflationKick || 0);
+  const order = q.targets.slice().sort((a, b) => s.regions[b].population - s.regions[a].population);
+  const prog = {
+    id: s.pid, initId, queue: order, total: order.length, done: 0,
+    parallel: isRegion ? 1 : 4,
+    scope: isRegion ? s.regions[regionId].name : 'Nationwide',
+  };
+  const news = [{
+    text: 'Funded ' + init.name + (isRegion ? ' in ' + s.regions[regionId].name : ' — ' + order.length + ' provinces queued') + ' ($' + q.cost.toFixed(1) + 'M).',
+    tone: 'info',
+  }];
+  if (spike >= 5) news.push({ text: 'Prices jump as new spending floods the economy (+' + spike.toFixed(1) + '% inflation).', tone: 'warn' });
+
+  const next = {
+    ...s,
+    budget: s.budget - q.cost,
+    inflation: clamp(s.inflation + spike),
+    graft: s.graft + q.cost * (init.graft !== undefined ? init.graft : 0.12) * 0.5,
+    programs: s.programs.concat([prog]),
+    purchaseLog: s.purchaseLog.filter((m) => s.month - m < 12).concat([s.month]),
+    pid: s.pid + 1,
+  };
+  return withNews(next, news);
+}
+
+/* ------------------------------ MONTH TICK ------------------------------ */
+function applyEffect(r, init) {
+  const e = init.effect, boost = (init.terrainBoost && init.terrainBoost[r.terrain]) || 1;
+  if (e.support) r.support = clamp(r.support + e.support * (e.support > 0 ? boost : 1));
+  if (e.hostility) r.hostility = clamp(r.hostility + e.hostility * (e.hostility < 0 ? boost : 1));
+  if (e.stability) r.stability = clamp(r.stability + e.stability);
+  if (e.intel) r.intel = clamp(r.intel + e.intel * TERRAIN[r.terrain].intel);
+  if (e.insurgents) r.insurgents = clamp(r.insurgents + e.insurgents);
+}
+
+function tick(s) {
+  const flows = computeFlows(s);
+  const out = [];
+  const say = (text, tone) => out.push({ text, tone: tone || 'info' });
+
+  const regions = s.regions.map((r) => ({
+    ...r, built: { ...r.built }, activeRollouts: r.activeRollouts.map((a) => ({ ...a })),
+  }));
+  let programs = s.programs.map((p) => ({ ...p, queue: p.queue.slice() }));
+  let budget = s.budget + flows.budget.total;
+  let reputation = s.reputation + flows.reputation.total;
+  let inflation = clamp(s.inflation + flows.inflation.total);
+  let corruption = clamp(s.corruption + flows.corruption.total);
+  let graft = s.graft * 0.7; if (graft < 0.01) graft = 0;
+  const month = s.month + 1;
+
+  /* A) progress rollouts */
+  const completions = {};
+  regions.forEach((r) => {
+    const keep = [];
+    r.activeRollouts.forEach((a) => {
+      const init = INIT_BY_ID[a.initId];
+      const stalled = r.insurgents >= 60 && init.tab !== 'security';
+      if (stalled && !a.stalled) say('Operations suspended in ' + r.name + ': insurgent control. Deploy security forces first.', 'warn');
+      a.stalled = stalled;
+      if (!stalled) a.monthsLeft -= 1;
+      if (a.monthsLeft <= 0) {
+        applyEffect(r, init);
+        if (!init.repeatable) r.built[init.id] = true;
+        (completions[init.id] = completions[init.id] || []).push(r.name);
+        const p = programs.find((x) => x.id === a.pid);
+        if (p) p.done += 1;
+      } else keep.push(a);
+    });
+    r.activeRollouts = keep;
+  });
+  Object.keys(completions).forEach((id) => {
+    const names = completions[id];
+    say(INIT_BY_ID[id].name + ' completed in ' + (names.length <= 3 ? names.join(', ') : names.length + ' provinces') + '.', 'good');
+  });
+
+  /* B) start queued rollouts */
+  programs.forEach((p) => {
+    const init = INIT_BY_ID[p.initId];
+    let active = regions.reduce((n, r) => n + r.activeRollouts.filter((a) => a.pid === p.id && !a.stalled).length, 0);
+    while (active < p.parallel && p.queue.length) {
+      const r = regions[p.queue.shift()];
+      if ((init.requires && !r.built[init.requires]) || (!init.repeatable && r.built[init.id])) { p.total -= 1; continue; }
+      const total = Math.max(1, Math.round(init.months * TERRAIN[r.terrain].rollout * (r.built.roads ? 0.75 : 1) * (r.intel < 40 ? 1.25 : 1)));
+      r.activeRollouts.push({ pid: p.id, initId: init.id, monthsLeft: total, total, stalled: false });
+      active += 1;
+    }
+  });
+  programs = programs.filter((p) => {
+    const active = regions.some((r) => r.activeRollouts.some((a) => a.pid === p.id));
+    const finished = p.queue.length === 0 && !active;
+    if (finished && p.parallel > 1) say('Program complete: ' + INIT_BY_ID[p.initId].name + ' (nationwide).', 'good');
+    return !finished;
+  });
+
+  /* C) province dynamics */
+  const snap = regions.map((r) => r.insurgents);
+  regions.forEach((r, i) => {
+    const T = TERRAIN[r.terrain];
+    let dS = 0, dH = 0, dI = 0, drain = 0, growthMult = 1;
+    Object.keys(r.built).forEach((id) => {
+      const it = INIT_BY_ID[id], m = it.monthly || {};
+      dS += m.support || 0; dH += m.hostility || 0; dI += (m.intel || 0) * T.intel;
+      drain += it.insurgentDrain || 0;
+      if (it.infiltrationMult) growthMult *= it.infiltrationMult;
+    });
+    dS -= Math.max(0, corruption - 10) * 0.01;
+    if (inflation > 20) dS -= (inflation - 20) * 0.01 * (r.terrain === 'Urban' ? 1.5 : 1);
+    if (r.stability > 70) dS += 0.05;
+    dH += (r.insurgents - 30) * 0.004;
+    const hostileN = neighbors(i).filter((j) => snap[j] >= 50).length;
+    dH += 0.05 * hostileN;
+    dI -= 0.15;
+
+    let ins = r.insurgents;
+    const gap = r.support - r.hostility;
+    if (gap < 0) ins += -gap * 0.012 * T.insurg * growthMult;
+    else ins -= 0.3 + gap * 0.05;
+    ins -= drain;
+    if (hostileN > 0 && ins < 10 && r.hostility > 40) ins += 0.8 * growthMult;
+    r.insurgents = clamp(ins);
+    r.support = clamp(r.support + dS);
+    r.hostility = clamp(r.hostility + dH);
+    r.intel = clamp(r.intel + dI);
+
+    const hostile = r.insurgents >= 5;
+    if (r.support > r.hostility && !hostile) {
+      r.stability = clamp(r.stability + T.stab * (1 + (r.support - r.hostility) / 100));
+    } else {
+      r.stability = clamp(r.stability - (0.8 + (hostile ? r.insurgents * 0.03 : 0) + Math.max(0, r.hostility - r.support) * 0.02));
+    }
+    r.unstableMonths = r.stability < 50 ? r.unstableMonths + 1 : 0;
+
+    if (r.stability >= 99.5 && !r.fullyStable) { r.fullyStable = true; r.stability = 100; say(r.name + ' is fully stabilized.', 'good'); }
+    else if (r.stability < 90 && r.fullyStable) r.fullyStable = false;
+
+    const nowHeld = isHeld(r);
+    if (nowHeld && !r.held) {
+      say(r.intel >= 40 ? 'Insurgents seize control of ' + r.name + '.' : 'Unconfirmed reports of an insurgent takeover in the ' + r.terrain.toLowerCase() + ' belt.', 'bad');
+    } else if (!nowHeld && r.held) {
+      say(r.intel >= 40 ? 'Government forces retake ' + r.name + '.' : 'Reports suggest an insurgent retreat in the ' + r.terrain.toLowerCase() + ' belt.', 'good');
+    }
+    r.held = nowHeld;
+  });
+
+  /* D) random events */
+  regions.forEach((r) => {
+    const known = r.intel >= 40;
+    const nm = known ? r.name : 'an unmapped ' + r.terrain.toLowerCase() + ' district';
+    const roll = Math.random();
+    if (r.terrain === 'Urban' && (r.support < 55 || corruption > 25) && roll < 0.06) {
+      r.stability = clamp(r.stability - 8); r.hostility = clamp(r.hostility + 3);
+      say('Mass protests in ' + nm + (corruption > 25 ? ' over corruption.' : ' over living conditions.'), 'warn');
+    } else if (r.terrain === 'Urban' && r.hostility > 45 && roll < 0.11) {
+      r.stability = clamp(r.stability - 5); r.support = clamp(r.support - 2);
+      say('Crime wave grips ' + nm + '.', 'warn');
+    } else if (r.terrain !== 'Urban' && r.insurgents >= 35 && roll < 0.06) {
+      r.hostility = clamp(r.hostility + 4); r.support = clamp(r.support - 3); r.stability = clamp(r.stability - 4);
+      say('Insurgent ambush reported near ' + nm + '.', 'bad');
+    } else if (r.terrain === 'Rural' && roll < 0.025) {
+      if (Math.random() < 0.5) { r.support = clamp(r.support + 4); say('Bumper harvest lifts spirits in ' + nm + '.', 'good'); }
+      else { r.support = clamp(r.support - 4); r.stability = clamp(r.stability - 3); say('Drought hits farmers in ' + nm + '.', 'warn'); }
+    } else if (r.terrain === 'Mountain' && r.insurgents > 10 && roll < 0.03) {
+      r.insurgents = clamp(r.insurgents + 6);
+      say('Recruitment drive suspected in ' + nm + '.', 'warn');
+    }
+  });
+  if (Math.random() < 0.025) { inflation = clamp(inflation + 3); say('Fuel price shock ripples through the economy (+3% inflation).', 'warn'); }
+  if (corruption < 20 && Math.random() < 0.02) { budget += 4; say('Donor conference pledges an extra $4.0M.', 'good'); }
+  if (corruption > 35 && Math.random() < 0.04) { budget -= 3; reputation -= 1; say('Donors freeze payments over corruption concerns (−$3.0M, −1 Reputation).', 'bad'); }
+
+  /* E) end conditions & warnings */
+  let status = s.status, endReason = s.endReason;
+  if (s.reputation >= 30 && reputation < 30 && reputation > 0) say('WARNING: international reputation below 30.', 'bad');
+  if (s.reputation >= 15 && reputation < 15 && reputation > 0) say('CRITICAL: reputation below 15. Allies are distancing themselves.', 'bad');
+  if (reputation <= 0) {
+    reputation = 0; status = 'lost';
+    endReason = 'International recognition collapsed. Donors withdrew and the mandate was revoked.';
+    say('GAME OVER: reputation has reached zero.', 'bad');
+  } else if (regions.filter((r) => r.stability >= 90).length >= VICTORY_TARGET) {
+    status = 'won';
+    endReason = VICTORY_TARGET + ' provinces are secure. Stage 1 complete.';
+    say('STAGE 1 COMPLETE: the Republic holds.', 'good');
+  }
+
+  const base = { ...s, month, budget, reputation: clamp(reputation), inflation, corruption, graft, regions, programs, status, endReason };
+  return withNews(base, out);
+}
+
+function reducer(s, a) {
+  switch (a.type) {
+    case 'tick': return s.status === 'playing' ? tick(s) : s;
+    case 'buy': return buy(s, a.initId, a.regionId);
+    case 'reset': return createInitialState();
+    default: return s;
+  }
+}
+
+/* ------------------------------ FOG-OF-WAR ESTIMATES ------------------------------ */
+function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+function est(r, key, val) {
+  if (r.intel >= 40) return { text: String(Math.round(val)), fogged: false, lo: val, hi: val };
+  const hw = Math.round(6 + (40 - r.intel) * 0.5);
+  const off = (hash(r.id * 13 + key.length * 7 + key.charCodeAt(0)) * 2 - 1) * hw * 0.6;
+  const c = val + off;
+  const lo = Math.round(clamp(c - hw)), hi = Math.round(clamp(c + hw));
+  return { text: lo + '–' + hi, fogged: true, lo, hi };
+}
+</script>
+
+<!-- ============================ UI (React + Babel) ============================ -->
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useReducer, useMemo } = React;
+
+const sgn = (v, d = 2) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+
+const TERRAIN_BADGE = { Urban: 'bg-sky-900/80 text-sky-200', Rural: 'bg-lime-900/70 text-lime-200', Mountain: 'bg-stone-700/80 text-amber-200' };
+const TERRAIN_BG = { Urban: 'from-slate-900 to-sky-950/60', Rural: 'from-slate-900 to-lime-950/40', Mountain: 'from-slate-900 to-stone-800/70' };
+const NEWS_TONE = { info: 'text-slate-300', good: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-red-400' };
+
+const stabTier = (v) => (v >= 99.5 ? 'full' : v >= 75 ? 'good' : v >= 40 ? 'mid' : 'low');
+const STAB_BAR = { full: 'bg-emerald-400', good: 'bg-lime-400', mid: 'bg-amber-400', low: 'bg-red-500' };
+const STAB_BORDER = {
+  full: 'border-emerald-400/80 shadow-[0_0_12px_rgba(52,211,153,0.35)]',
+  good: 'border-lime-500/50', mid: 'border-amber-500/40', low: 'border-red-500/40',
+};
+const EFFECT_LABEL = { support: 'Support', hostility: 'Hostility', intel: 'Intel', stability: 'Stability', insurgents: 'Insurgents' };
+const TABS = [
+  { id: 'civilian', label: 'Civilian', icon: 'HeartHandshake' },
+  { id: 'government', label: 'Government', icon: 'Landmark' },
+  { id: 'security', label: 'Security & Advisors', icon: 'ShieldCheck' },
+];
+
+function Icon({ name, size = 16, className = '', strokeWidth = 2 }) {
+  let kids = null;
+  try {
+    const node = window.lucide && window.lucide.icons && window.lucide.icons[name];
+    if (node) {
+      let list = null;
+      if (Array.isArray(node)) list = typeof node[0] === 'string' ? (node[2] || []) : node;
+      else if (node.iconNode) list = node.iconNode;
+      if (list) kids = list.map((c, i) => React.createElement(c[0], Object.assign({}, c[1], { key: i })));
+    }
+  } catch (e) { kids = null; }
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
+      className={'shrink-0 ' + className} aria-hidden="true">
+      {kids || <circle cx="12" cy="12" r="4" />}
+    </svg>
+  );
+}
+
+function Bar({ value, cls, band, h = 'h-1.5' }) {
+  return (
+    <div className={'relative ' + h + ' rounded bg-slate-800 overflow-hidden'}>
+      {band ? (
+        <div className="absolute inset-y-0 band-stripes" style={{ left: band.lo + '%', width: Math.max(3, band.hi - band.lo) + '%' }} />
+      ) : (
+        <div className={'absolute inset-y-0 left-0 transition-all duration-500 ' + cls} style={{ width: clamp(value) + '%' }} />
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------ HUD ------------------------------ */
+function Meter({ label, icon, value, delta, goodUp, pct, bar, tipTitle, flow, extra, align }) {
+  const good = goodUp ? delta >= 0 : delta <= 0;
+  return (
+    <div className="group relative" tabIndex={0}>
+      <div className="flex items-center gap-2 rounded-md border border-slate-700/80 bg-slate-900/80 px-2.5 py-1.5 min-w-[132px] cursor-help">
+        <Icon name={icon} size={16} className="text-emerald-400" />
+        <div className="flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[10px] uppercase tracking-wider text-slate-400">{label}</span>
+            <span className={'text-[10px] font-mono ' + (good ? 'text-emerald-400' : 'text-red-400')}>{sgn(delta)}/mo</span>
+          </div>
+          <div className="font-mono text-sm text-slate-100 leading-none">{value}</div>
+          <div className="mt-1 h-1 rounded bg-slate-800 overflow-hidden"><div className={'h-full rounded ' + bar} style={{ width: clamp(pct) + '%' }} /></div>
+        </div>
+      </div>
+      <div className={'pointer-events-none absolute top-full z-50 mt-2 hidden w-72 rounded-md border border-emerald-800/70 bg-slate-950 p-3 text-xs shadow-xl group-hover:block group-focus:block ' + (align === 'right' ? 'right-0' : 'left-0')}>
+        <div className="mb-1.5 font-mono text-[11px] uppercase tracking-widest text-emerald-400">{tipTitle}</div>
+        {flow.items.length === 0 && <div className="text-slate-500">No active changes.</div>}
+        {flow.items.map((it, i) => {
+          const ok = goodUp ? it[1] >= 0 : it[1] <= 0;
+          return (
+            <div key={i} className="flex justify-between gap-3 py-0.5">
+              <span className="text-slate-300">{it[0]}</span>
+              <span className={'font-mono ' + (ok ? 'text-emerald-400' : 'text-red-400')}>{sgn(it[1])}</span>
+            </div>
+          );
+        })}
+        <div className="mt-1.5 flex justify-between border-t border-slate-800 pt-1.5 font-semibold">
+          <span className="text-slate-200">Net next month</span>
+          <span className={'font-mono ' + (good ? 'text-emerald-400' : 'text-red-400')}>{sgn(flow.total)}</span>
+        </div>
+        {extra && extra.map((t, i) => <div key={i} className="mt-1 text-[11px] text-slate-400">{t}</div>)}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ MAP ------------------------------ */
+function Tile({ r, selected, onSelect }) {
+  const T = TERRAIN[r.terrain];
+  const fogged = r.intel < 40;
+  const stb = est(r, 'stability', r.stability);
+  const tier = stabTier(r.stability);
+  const held = !fogged && isHeld(r);
+  const threat = !fogged && r.insurgents >= 5;
+  return (
+    <button onClick={() => onSelect(r.id)}
+      className={'relative aspect-square min-w-0 overflow-hidden rounded-md border bg-gradient-to-br p-1.5 text-left transition hover:brightness-125 ' +
+        TERRAIN_BG[r.terrain] + ' ' + (fogged ? 'border-slate-700' : STAB_BORDER[tier]) + ' ' + (selected ? 'ring-2 ring-emerald-300 ' : '') + (held ? 'held' : '')}>
+      <div className="flex items-start justify-between gap-1">
+        <span className={'inline-flex items-center gap-0.5 rounded px-1 py-px text-[8px] sm:text-[9px] font-semibold uppercase tracking-wide ' + TERRAIN_BADGE[r.terrain]}>
+          <Icon name={T.icon} size={9} />{r.terrain.slice(0, 3)}
+        </span>
+        {r.activeRollouts.length > 0 && (
+          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-900/80 px-1 py-px text-[8px] sm:text-[9px] font-mono text-emerald-200">
+            <Icon name="Hammer" size={9} />{r.activeRollouts.length}
+          </span>
+        )}
+      </div>
+      <div className="mt-1 text-[9px] sm:text-[11px] font-semibold leading-tight text-slate-100 line-clamp-2">{r.name}</div>
+      <div className="absolute inset-x-1.5 bottom-1.5">
+        <div className="mb-0.5 flex items-center justify-between font-mono text-[9px] text-slate-300">
+          <span>{fogged ? '??' : Math.round(r.stability) + '%'}</span>
+          <span className="flex items-center gap-0.5">
+            {fogged && <Icon name="EyeOff" size={9} className="text-slate-400" />}
+            {held && <Icon name="Flame" size={10} className="text-red-400" />}
+            {!held && threat && <Icon name="AlertTriangle" size={9} className="text-amber-400" />}
+            {tier === 'full' && !fogged && <Icon name="BadgeCheck" size={10} className="text-emerald-300" />}
+          </span>
+        </div>
+        <Bar value={r.stability} cls={STAB_BAR[tier]} band={fogged ? stb : null} />
+      </div>
+      {fogged && <div className="fog-layer pointer-events-none absolute inset-0" style={{ opacity: 0.3 + ((40 - r.intel) / 40) * 0.4 }} />}
+    </button>
+  );
+}
+
+/* ------------------------------ INSPECTOR ------------------------------ */
+function Stat({ label, value, cls, e }) {
+  return (
+    <div className="mb-2">
+      <div className="mb-0.5 flex justify-between text-[11px]">
+        <span className="uppercase tracking-wider text-slate-400">{label}</span>
+        <span className="font-mono text-slate-200">{e ? e.text + (e.fogged ? ' (est.)' : '') : Math.round(value)}</span>
+      </div>
+      <Bar value={value} cls={cls} band={e && e.fogged ? e : null} h="h-2" />
+    </div>
+  );
+}
+
+function Inspector({ r, state }) {
+  if (!r) {
+    return (
+      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-400">
+        <div className="mb-1 flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-emerald-400"><Icon name="Crosshair" size={14} />Region Inspector</div>
+        Select a province on the map to review its intel, mood and active rollouts.
+      </div>
+    );
+  }
+  const T = TERRAIN[r.terrain];
+  const fogged = r.intel < 40;
+  const sup = est(r, 'support', r.support), hos = est(r, 'hostility', r.hostility), stb = est(r, 'stability', r.stability);
+  const rate = T.stab * (1 + (r.support - r.hostility) / 100);
+  const stabilizing = r.support > r.hostility && r.insurgents < 5;
+  let status;
+  if (fogged) status = { t: 'Intel too low to assess trend. Build intel.', c: 'text-slate-400' };
+  else if (r.stability >= 99.5) status = { t: 'Fully stabilized.', c: 'text-emerald-300' };
+  else if (stabilizing) status = { t: 'Stabilizing: about ' + Math.ceil((100 - r.stability) / rate) + ' months to 100%.', c: 'text-lime-300' };
+  else if (r.insurgents >= 5) status = { t: 'Insurgents present: stability is not improving.', c: 'text-red-400' };
+  else status = { t: 'Hostility exceeds support: losing ground.', c: 'text-amber-300' };
+  const threat = r.insurgents < 5 ? 'None detected' : r.insurgents < 30 ? 'Isolated cells' : r.insurgents < 55 ? 'Active insurgency' : 'Insurgent-controlled';
+  const queued = state.programs.filter((p) => p.queue.includes(r.id));
+  const builtIds = Object.keys(r.built);
+
+  return (
+    <div className="rounded-lg border border-emerald-900/60 bg-slate-900/70 p-3">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div>
+          <div className="font-mono text-[10px] uppercase tracking-widest text-emerald-400">Region Inspector</div>
+          <div className="text-lg font-bold leading-tight text-slate-100">{r.name}</div>
+        </div>
+        <span className={'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ' + TERRAIN_BADGE[r.terrain]}>
+          <Icon name={T.icon} size={11} />{r.terrain}
+        </span>
+      </div>
+      <div className="mb-2 text-[11px] text-slate-400">Population {r.population}k · Grid {String.fromCharCode(65 + r.x)}{r.y + 1}</div>
+      {fogged && (
+        <div className="mb-2 flex items-center gap-1.5 rounded border border-slate-700 bg-slate-800/60 px-2 py-1 text-[11px] text-slate-300">
+          <Icon name="EyeOff" size={12} />Fog of war: readings are estimates (intel below 40).
+        </div>
+      )}
+      <Stat label="Intel" value={r.intel} cls="bg-sky-400" e={{ text: String(Math.round(r.intel)), fogged: false }} />
+      <Stat label="Support" value={r.support} cls="bg-emerald-400" e={sup} />
+      <Stat label="Hostility" value={r.hostility} cls="bg-red-500" e={hos} />
+      <Stat label="Stability" value={r.stability} cls={STAB_BAR[stabTier(r.stability)]} e={stb} />
+      <div className="mb-2 flex justify-between text-[11px]">
+        <span className="uppercase tracking-wider text-slate-400">Insurgents</span>
+        <span className={'font-mono ' + (fogged ? 'text-slate-400' : r.insurgents >= 55 ? 'text-red-400' : 'text-slate-200')}>{fogged ? 'Unknown' : threat + ' (' + Math.round(r.insurgents) + ')'}</span>
+      </div>
+      <div className={'mb-3 text-xs ' + status.c}>{status.t}</div>
+      {!fogged && r.insurgents >= 60 && (
+        <div className="mb-3 rounded border border-red-900 bg-red-950/50 p-2 text-[11px] text-red-300">
+          Insurgent control halts civil and government rollouts here. Only Security initiatives can deploy.
+        </div>
+      )}
+      <div className="mb-1 text-[10px] uppercase tracking-widest text-slate-500">Active rollouts</div>
+      {r.activeRollouts.length === 0 && queued.length === 0 && <div className="mb-2 text-xs text-slate-500">None.</div>}
+      {r.activeRollouts.map((a, i) => {
+        const it = INIT_BY_ID[a.initId];
+        return (
+          <div key={i} className="mb-1.5">
+            <div className="flex justify-between text-[11px]">
+              <span className="flex items-center gap-1 text-slate-200"><Icon name={it.icon} size={11} />{it.name}</span>
+              <span className={'font-mono ' + (a.stalled ? 'text-red-400' : 'text-slate-400')}>{a.stalled ? 'STALLED' : a.monthsLeft + ' mo left'}</span>
+            </div>
+            <Bar value={((a.total - a.monthsLeft) / a.total) * 100} cls={a.stalled ? 'bg-red-500' : 'bg-emerald-500'} />
+          </div>
+        );
+      })}
+      {queued.map((p) => (
+        <div key={p.id} className="mb-1 flex items-center gap-1 text-[11px] text-slate-500"><Icon name="Clock" size={11} />Queued: {INIT_BY_ID[p.initId].name}</div>
+      ))}
+      <div className="mb-1 mt-2 text-[10px] uppercase tracking-widest text-slate-500">Completed ({builtIds.length})</div>
+      <div className="flex flex-wrap gap-1">
+        {builtIds.length === 0 && <span className="text-xs text-slate-500">Nothing built yet.</span>}
+        {builtIds.map((id) => (
+          <span key={id} title={INIT_BY_ID[id].name} className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+            <Icon name={INIT_BY_ID[id].icon} size={10} className="text-emerald-400" />{INIT_BY_ID[id].name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ INITIATIVES ------------------------------ */
+function Chip({ k, v }) {
+  const goodWhenNeg = k === 'hostility' || k === 'insurgents';
+  const good = goodWhenNeg ? v < 0 : v > 0;
+  return (
+    <span className={'rounded px-1.5 py-0.5 text-[10px] font-mono ' + (good ? 'bg-emerald-950 text-emerald-300' : 'bg-red-950 text-red-300')}>
+      {EFFECT_LABEL[k]} {v > 0 ? '+' : '−'}{Math.abs(v)}
+    </span>
+  );
+}
+
+function InitiativeCard({ init, state, regionId, dispatch }) {
+  const q = quote(state, init, regionId);
+  const canAfford = state.budget >= q.cost;
+  const nat = regionId === null;
+  const ok = q.targets.length > 0 && canAfford && state.status === 'playing';
+  const eff = Object.keys(init.effect);
+  let label;
+  if (q.targets.length === 0) label = init.requires ? 'Needs ' + INIT_BY_ID[init.requires].name : 'Nothing to roll out';
+  else label = (nat ? 'Fund nationwide' : 'Fund here');
+  const baseCost = Math.round(q.cost / costMult(state.inflation) * 10) / 10;
+  return (
+    <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="rounded-md bg-emerald-950 p-1.5 text-emerald-400"><Icon name={init.icon} size={16} /></div>
+          <div>
+            <div className="text-sm font-semibold leading-tight text-slate-100">{init.name}</div>
+            <div className="text-[10px] text-slate-500">{init.months} mo base rollout · {init.repeatable ? 'repeatable' : 'one per province'}</div>
+          </div>
+        </div>
+        <div className="text-right">
+          <div className={'font-mono text-sm font-bold ' + (canAfford ? 'text-emerald-300' : 'text-red-400')}>${q.cost.toFixed(1)}M</div>
+          {state.inflation >= 5 && q.targets.length > 0 && <div className="font-mono text-[10px] text-slate-500 line-through">${baseCost.toFixed(1)}M</div>}
+        </div>
+      </div>
+      <div className="mb-2 text-xs text-slate-400">{init.desc}</div>
+      <div className="mb-2 flex flex-wrap gap-1">
+        {eff.map((k) => <Chip key={k} k={k} v={init.effect[k]} />)}
+      </div>
+      {init.note && <div className="mb-2 text-[11px] text-sky-300/90">{init.note}</div>}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-slate-500">
+          {q.targets.length > 0 ? (nat ? q.targets.length + ' provinces · 4 at a time' : state.regions[regionId].name) : ''}
+        </span>
+        <button disabled={!ok} onClick={() => dispatch({ type: 'buy', initId: init.id, regionId })}
+          className={'rounded-md px-3 py-1.5 text-xs font-semibold transition ' + (ok ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'cursor-not-allowed bg-slate-800 text-slate-500')}>
+          {q.targets.length > 0 && !canAfford ? 'Insufficient funds' : label}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Drawer({ state, dispatch, tab, setTab, scope, setScope, selected }) {
+  const regionId = scope === 'region' && selected !== null ? selected : null;
+  const list = INITIATIVES.filter((i) => i.tab === tab);
+  return (
+    <div className="flex h-full min-h-0 flex-col rounded-lg border border-slate-800 bg-slate-950/80">
+      <div className="border-b border-slate-800 p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Initiatives</div>
+          <div className="flex rounded-md border border-slate-700 text-[11px]">
+            <button onClick={() => setScope('nation')} className={'rounded-l-md px-2 py-1 ' + (scope === 'nation' || selected === null ? 'bg-emerald-700 text-white' : 'text-slate-400')}>Nationwide</button>
+            <button disabled={selected === null} onClick={() => setScope('region')}
+              className={'max-w-[130px] truncate rounded-r-md px-2 py-1 ' + (scope === 'region' && selected !== null ? 'bg-emerald-700 text-white' : 'text-slate-400') + (selected === null ? ' cursor-not-allowed opacity-50' : '')}>
+              {selected !== null ? state.regions[selected].name : 'Selected province'}
+            </button>
+          </div>
+        </div>
+        <div className="flex gap-1">
+          {TABS.map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)}
+              className={'flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold ' + (tab === t.id ? 'bg-emerald-900/70 text-emerald-200' : 'bg-slate-900 text-slate-400 hover:text-slate-200')}>
+              <Icon name={t.icon} size={12} /><span className="truncate">{t.label}</span>
+            </button>
+          ))}
+        </div>
+        {regionId !== null && <div className="mt-2 text-[11px] text-slate-400">Provincial funding costs about 30% of the national price.</div>}
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {state.programs.length > 0 && (
+          <div className="mb-1 rounded-lg border border-emerald-900/50 bg-emerald-950/20 p-2">
+            <div className="mb-1 text-[10px] uppercase tracking-widest text-emerald-400">Active programs ({state.programs.length})</div>
+            <div className="max-h-28 space-y-1.5 overflow-y-auto">
+              {state.programs.map((p) => (
+                <div key={p.id}>
+                  <div className="flex justify-between text-[11px] text-slate-300">
+                    <span className="truncate">{INIT_BY_ID[p.initId].name} · {p.scope}</span>
+                    <span className="font-mono text-slate-400">{p.done}/{p.total}</span>
+                  </div>
+                  <Bar value={p.total ? (p.done / p.total) * 100 : 100} cls="bg-emerald-500" />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {list.map((init) => <InitiativeCard key={init.id} init={init} state={state} regionId={regionId} dispatch={dispatch} />)}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ MODALS ------------------------------ */
+function Modal({ children }) {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-emerald-800/70 bg-slate-950 p-5 shadow-2xl">{children}</div>
+    </div>
+  );
+}
+
+/* ------------------------------ APP ------------------------------ */
+function App() {
+  const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
+  const [running, setRunning] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [selected, setSelected] = useState(null);
+  const [tab, setTab] = useState('civilian');
+  const [scope, setScope] = useState('nation');
+  const [briefing, setBriefing] = useState(true);
+
+  const over = state.status !== 'playing';
+
+  useEffect(() => {
+    if (!running || over || briefing) return undefined;
+    const t = setInterval(() => dispatch({ type: 'tick' }), SPEEDS[speed]);
+    return () => clearInterval(t);
+  }, [running, speed, over, briefing]);
+  useEffect(() => { if (over) setRunning(false); }, [over]);
+
+  const flows = useMemo(() => computeFlows(state), [state]);
+  const secure = state.regions.filter((r) => r.stability >= 90).length;
+  const sel = selected !== null ? state.regions[selected] : null;
+  const costFactor = costMult(state.inflation);
+
+  const restart = () => { dispatch({ type: 'reset' }); setRunning(false); setSelected(null); setScope('nation'); setBriefing(false); };
+
+  return (
+    <div className="flex h-screen flex-col bg-transparent text-slate-200">
+      {/* ---------------- HUD ---------------- */}
+      <header className="relative z-40 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-emerald-900/60 bg-slate-950/95 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <div className="rounded-md border border-emerald-700 bg-emerald-950 p-1.5 text-emerald-400"><Icon name="Shield" size={18} /></div>
+          <div>
+            <div className="font-mono text-xs font-bold tracking-[0.25em] text-emerald-400">FRAGILE REPUBLIC</div>
+            <div className="text-[10px] text-slate-500">Stage 1 · Counter-Insurgency Command</div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-center">
+            <div className="text-[9px] uppercase tracking-wider text-slate-500">Date</div>
+            <div className="font-mono text-sm font-bold text-slate-100">{dateLabel(state.month).toUpperCase()}</div>
+          </div>
+          <button onClick={() => setRunning((v) => !v)} disabled={over || briefing}
+            className={'flex items-center gap-1 rounded-md px-3 py-2 text-xs font-bold ' + (over ? 'cursor-not-allowed bg-slate-800 text-slate-500' : running ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-emerald-600 text-white hover:bg-emerald-500')}>
+            <Icon name={running ? 'Pause' : 'Play'} size={14} />{running ? 'Pause' : 'Play'}
+          </button>
+          <div className="flex overflow-hidden rounded-md border border-slate-700">
+            {[1, 2, 3].map((n) => (
+              <button key={n} onClick={() => setSpeed(n)} className={'px-2.5 py-2 font-mono text-xs font-bold ' + (speed === n ? 'bg-emerald-700 text-white' : 'bg-slate-900 text-slate-400 hover:text-slate-200')}>{n}x</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Meter label="Budget" icon="Wallet" value={'$' + state.budget.toFixed(1) + 'M'} delta={flows.budget.total} goodUp pct={Math.min(100, state.budget / 1.5)} bar={state.budget < 0 ? 'bg-red-500' : 'bg-emerald-500'}
+            tipTitle="Monthly budget" flow={flows.budget} extra={['Income scales with stabilized provinces (stability 75+) and international aid.']} />
+          <Meter label="Reputation" icon="Star" value={state.reputation.toFixed(1)} delta={flows.reputation.total} goodUp pct={state.reputation} bar={state.reputation < 25 ? 'bg-red-500' : state.reputation < 50 ? 'bg-amber-400' : 'bg-emerald-500'}
+            tipTitle="Monthly reputation" flow={flows.reputation} extra={['Game over at 0.']} />
+          <Meter label="Inflation" icon="TrendingUp" value={state.inflation.toFixed(1) + '%'} delta={flows.inflation.total} goodUp={false} pct={state.inflation} bar={state.inflation > 30 ? 'bg-red-500' : 'bg-amber-400'}
+            tipTitle="Monthly inflation" flow={flows.inflation} extra={['Initiative cost multiplier: ×' + costFactor.toFixed(2), 'Buying quickly spikes inflation instantly.']} align="right" />
+          <Meter label="Corruption" icon="Gavel" value={state.corruption.toFixed(1) + '%'} delta={flows.corruption.total} goodUp={false} pct={state.corruption} bar={state.corruption > 25 ? 'bg-red-500' : 'bg-amber-400'}
+            tipTitle="Monthly corruption" flow={flows.corruption} extra={['Oversight coverage: −' + Math.round(flows.oversight * 100) + '% growth', 'High corruption cuts reputation and donor aid.']} align="right" />
+        </div>
+
+        <div className="ml-auto hidden items-center gap-3 text-[11px] xl:flex">
+          <div className="text-center"><div className="font-mono text-sm font-bold text-emerald-300">{secure}/{VICTORY_TARGET}</div><div className="text-[9px] uppercase tracking-wider text-slate-500">Secure (90+)</div></div>
+          <div className="text-center"><div className="font-mono text-sm font-bold text-lime-300">{flows.stabilized}/25</div><div className="text-[9px] uppercase tracking-wider text-slate-500">Stabilized</div></div>
+          <div className="text-center"><div className="font-mono text-sm font-bold text-red-400">{flows.held}</div><div className="text-[9px] uppercase tracking-wider text-slate-500">Held</div></div>
+        </div>
+      </header>
+
+      {/* ---------------- MAIN ---------------- */}
+      <main className="grid min-h-0 flex-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
+        <section className="min-h-0 lg:overflow-y-auto">
+          <div className="flex flex-col gap-3 xl:flex-row">
+            <div className="min-w-0 flex-1">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Province map · Sector 5×5</div>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
+                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-red-500" />&lt;40</span>
+                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-amber-400" />40–74</span>
+                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-lime-400" />75+</span>
+                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-emerald-400" />100</span>
+                  <span className="flex items-center gap-1"><Icon name="EyeOff" size={10} />Fog &lt;40 intel</span>
+                </div>
+              </div>
+              <div className="mx-auto grid max-w-[700px] grid-cols-5 gap-1.5 sm:gap-2">
+                {state.regions.map((r) => <Tile key={r.id} r={r} selected={selected === r.id} onSelect={(id) => setSelected((cur) => (cur === id ? null : id))} />)}
+              </div>
+            </div>
+            <div className="w-full shrink-0 xl:w-72"><Inspector r={sel} state={state} /></div>
+          </div>
+        </section>
+        <aside className="min-h-[520px] lg:h-full lg:min-h-0"><Drawer state={state} dispatch={dispatch} tab={tab} setTab={setTab} scope={scope} setScope={setScope} selected={selected} /></aside>
+      </main>
+
+      {/* ---------------- TICKER ---------------- */}
+      <footer className="border-t border-emerald-900/60 bg-slate-950/95 px-3 py-2">
+        <div className="mb-1 flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-emerald-400">
+          <Icon name="Newspaper" size={12} />Tactical news ticker
+          <span className={'ml-1 inline-block h-1.5 w-1.5 rounded-full ' + (running && !over ? 'blink bg-red-500' : 'bg-slate-600')} />
+          <span className="text-slate-500">{running && !over ? 'LIVE' : 'PAUSED'}</span>
+        </div>
+        <div className="h-[4.6rem] overflow-hidden">
+          {state.news.slice(0, 4).map((n, i) => (
+            <div key={n.id} className={'flex gap-2 truncate text-xs leading-[1.15rem] ' + (i === 0 ? 'news-new ' : '') + (i > 0 ? 'opacity-' + (i === 1 ? '80' : i === 2 ? '60' : '40') : '')}>
+              <span className="shrink-0 font-mono text-slate-500">[{n.date}]</span>
+              <span className={'truncate ' + NEWS_TONE[n.tone]}>{n.text}</span>
+            </div>
+          ))}
+        </div>
+      </footer>
+
+      {/* ---------------- MODALS ---------------- */}
+      {briefing && (
+        <Modal>
+          <div className="mb-1 font-mono text-xs uppercase tracking-[0.3em] text-emerald-400">Stage 1 · January 2026</div>
+          <h1 className="mb-3 text-2xl font-bold text-slate-100">Fragile Republic</h1>
+          <p className="mb-3 text-sm text-slate-300">Insurgents hold the mountain provinces and the cities are restless. You have $42M, a 65 reputation and a government that leaks. Stabilize the Republic before the world stops believing in it.</p>
+          <ul className="mb-4 space-y-1.5 text-sm text-slate-300">
+            <li>• Fund initiatives. They roll out <b>province by province</b> over months, and the money is spent up front.</li>
+            <li>• Provinces gain stability only while <b>support exceeds hostility</b> and no insurgents are present.</li>
+            <li>• Below <b>40 intel</b> a province is fogged and you only see estimates. Fund representatives, towers or a census.</li>
+            <li>• Buying quickly spikes <b>inflation</b>, which raises every price. Unaudited spending feeds <b>corruption</b>, which drains reputation and donor aid.</li>
+            <li>• Where insurgents hold 60+ strength, only Security initiatives can deploy.</li>
+            <li>• Win: <b>{VICTORY_TARGET} provinces at 90+ stability</b>. Lose: reputation hits 0.</li>
+          </ul>
+          <button onClick={() => setBriefing(false)} className="w-full rounded-md bg-emerald-600 py-2.5 font-semibold text-white hover:bg-emerald-500">Take command (starts paused)</button>
+        </Modal>
+      )}
+      {over && (
+        <Modal>
+          <div className={'mb-1 font-mono text-xs uppercase tracking-[0.3em] ' + (state.status === 'won' ? 'text-emerald-400' : 'text-red-400')}>{state.status === 'won' ? 'Stage 1 complete' : 'Game over'}</div>
+          <h2 className="mb-2 text-2xl font-bold text-slate-100">{state.status === 'won' ? 'The Republic holds' : 'The mandate is lost'}</h2>
+          <p className="mb-3 text-sm text-slate-300">{state.endReason}</p>
+          <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-md bg-slate-900 p-2"><div className="font-mono text-lg text-slate-100">{dateLabel(state.month)}</div><div className="text-[10px] uppercase text-slate-500">Final date</div></div>
+            <div className="rounded-md bg-slate-900 p-2"><div className="font-mono text-lg text-slate-100">{secure}</div><div className="text-[10px] uppercase text-slate-500">Secure provinces</div></div>
+            <div className="rounded-md bg-slate-900 p-2"><div className="font-mono text-lg text-slate-100">${state.budget.toFixed(1)}M</div><div className="text-[10px] uppercase text-slate-500">Treasury</div></div>
+          </div>
+          <button onClick={restart} className="w-full rounded-md bg-emerald-600 py-2.5 font-semibold text-white hover:bg-emerald-500">New campaign</button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
