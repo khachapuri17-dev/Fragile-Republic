@@ -2,984 +2,1010 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Fragile Republic — Stage 1</title>
-<!--
-  FRAGILE REPUBLIC — Stage 1
-  Single-file app. No build tools. Host on GitHub Pages as index.html.
-  CDNs: React 18, ReactDOM 18, Babel Standalone, Tailwind (Play CDN), Lucide (UMD).
--->
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-  tailwind.config = { theme: { extend: { fontFamily: { mono: ['ui-monospace','SFMono-Regular','Menlo','Consolas','monospace'] } } } };
-</script>
-<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
-<script src="https://unpkg.com/lucide@0.263.1/dist/umd/lucide.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>NOVA</title>
 <style>
-  html, body { height: 100%; }
-  body {
-    background-color: #020617;
-    background-image:
-      linear-gradient(rgba(16,185,129,0.04) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(16,185,129,0.04) 1px, transparent 1px);
-    background-size: 32px 32px;
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: #04050c; overflow: hidden;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
   }
-  .fog-layer {
-    background:
-      radial-gradient(circle at 30% 30%, rgba(148,163,184,.55), transparent 55%),
-      radial-gradient(circle at 75% 70%, rgba(100,116,139,.6), transparent 50%),
-      rgba(15,23,42,.72);
-    backdrop-filter: blur(1.5px);
+  #game {
+    display: block; width: 100vw; height: 100vh;
+    touch-action: none; cursor: default;
+    background: #04050c;
   }
-  .band-stripes {
-    background-image: repeating-linear-gradient(45deg, rgba(148,163,184,.65) 0 4px, rgba(148,163,184,.2) 4px 8px);
-  }
-  @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,.6); } 100% { box-shadow: 0 0 0 10px rgba(239,68,68,0); } }
-  .held { animation: pulseRing 1.6s infinite; }
-  @keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-  .news-new { animation: slideIn .4s ease-out; }
-  @keyframes blink { 50% { opacity: .25; } }
-  .blink { animation: blink 1.2s infinite; }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
-  ::-webkit-scrollbar-track { background: transparent; }
 </style>
 </head>
 <body>
-<div id="root"></div>
-
-<!-- ============================ GAME ENGINE (plain JS) ============================ -->
+<canvas id="game"></canvas>
 <script>
 'use strict';
+/* =====================================================================
+   NOVA — a wordless neon slingshot puzzle
+   Single-file. No external dependencies. No text during gameplay.
+   ===================================================================== */
 
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const dateLabel = (m) => MONTHS[m % 12] + ' ' + (2026 + Math.floor(m / 12));
-const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
-const GRID = 5;
-const VICTORY_TARGET = 20;      // provinces at >= 90 stability
-const SPEEDS = { 1: 1200, 2: 600, 3: 300 };
+const VW = 1280, VH = 720;            // virtual resolution
+const INSET = 40;                     // play-field border
+const GRAV = 1300;                    // px/s^2
+const MAX_LAUNCH = 1520;              // px/s
+const PULL_K = 6.4;                   // pull-distance -> speed
+const MIN_PULL = 18;
+const BALL_R = 14;
+const H = 1 / 120;                    // physics substep
 
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let dpr = 1, scale = 1, offX = 0, offY = 0, cssW = 0, cssH = 0;
+function resize() {
+  cssW = window.innerWidth; cssH = window.innerHeight;
+  canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  scale = Math.min(cssW / VW, cssH / VH);
+  offX = (cssW - VW * scale) / 2;
+  offY = (cssH - VH * scale) / 2;
 }
+window.addEventListener('resize', resize);
+resize();
 
-const TERRAIN = {
-  Urban:    { icon: 'Building2', rollout: 1.0,  intel: 1.2, stab: 3.0, insurg: 0.7 },
-  Rural:    { icon: 'Wheat',     rollout: 1.25, intel: 1.0, stab: 2.0, insurg: 1.0 },
-  Mountain: { icon: 'Mountain',  rollout: 1.8,  intel: 0.6, stab: 1.0, insurg: 1.5 },
-};
-
-const LAYOUT = [
-  ['Karahn Peaks','Mountain'], ['Drazek Ridge','Mountain'], ['Mirovia','Rural'],        ['Tessaly','Rural'],        ['Port Halden','Urban'],
-  ['Ashgar Pass','Mountain'],  ['Volkan Heights','Mountain'], ['Bresk Plains','Rural'], ['Novigrad','Urban'],      ['Sel Farah','Rural'],
-  ['Zhandor','Rural'],         ['Kestrel Valley','Rural'],    ['Meridian City','Urban'],['Orlov Fields','Rural'],   ['Tarsis Range','Mountain'],
-  ['Hadrian Flats','Rural'],   ['Lumen Delta','Rural'],       ['Saravan','Urban'],      ['Ketterin Hills','Mountain'], ['Qaldur Gorge','Mountain'],
-  ['Ibrenn','Rural'],          ['Osmar Coast','Urban'],       ['Dunmere','Rural'],      ['Vashti Pass','Mountain'], ['Black Lantern','Mountain'],
-];
-
-/* ---------------------------------- INITIATIVES ---------------------------------- */
-const INITIATIVES = [
-  // ---- Civilian
-  { id:'water', tab:'civilian', name:'Clean Water', icon:'Droplets', cost:18, months:3, graft:0.10,
-    desc:'Wells, treatment plants and pipelines. Quick goodwill.',
-    effect:{ support:8, stability:6, hostility:-1 }, monthly:{ support:0.10 } },
-  { id:'clinics', tab:'civilian', name:'Rural Clinics', icon:'Stethoscope', cost:22, months:4, graft:0.10,
-    desc:'Basic care where there was none. Strongest in rural and mountain districts.',
-    effect:{ support:9, hostility:-3, stability:4 }, terrainBoost:{ Rural:1.3, Mountain:1.3 }, monthly:{ support:0.08 } },
-  { id:'schools', tab:'civilian', name:'Primary Schools', icon:'GraduationCap', cost:20, months:5, graft:0.10,
-    desc:'Slow burn: erodes recruitment pools year after year.',
-    effect:{ support:5, hostility:-4, stability:3 }, monthly:{ hostility:-0.20 } },
-  { id:'roads', tab:'civilian', name:'Road Network', icon:'Route', cost:30, months:6, graft:0.16,
-    desc:'Opens the province to trade, patrols and further rollouts.',
-    effect:{ intel:8, stability:5, support:2 }, taxBoost:0.20, monthly:{ intel:0.10 },
-    note:'Later rollouts there take 25% less time · +20% tax' },
-  { id:'microfinance', tab:'civilian', name:'Microfinance Loans', icon:'Coins', cost:16, months:3, graft:0.22,
-    desc:'Small loans for farmers and shopkeepers. Leaky, but cheap.',
-    effect:{ support:5, hostility:-4 }, taxBoost:0.15, monthly:{ support:0.06 },
-    note:'+15% tax · high graft leakage' },
-  { id:'telecom', tab:'civilian', name:'Telecom Towers', icon:'RadioTower', cost:24, months:4, graft:0.12,
-    desc:'Coverage means tips, reports and a clearer picture.',
-    effect:{ intel:14, support:3 }, taxBoost:0.05, monthly:{ intel:0.25 } },
-  // ---- Government
-  { id:'reps', tab:'government', name:'District Representatives', icon:'Users', cost:20, months:3, graft:0.12,
-    desc:'Locally elected liaisons feed intel back to the capital.',
-    effect:{ intel:15, support:4 }, monthly:{ intel:0.20 } },
-  { id:'acb1', tab:'government', name:'Anti-Corruption Bureau I', icon:'Scale', cost:26, months:4, graft:0.02,
-    desc:'Audit offices. Each province covered cuts spending leakage.',
-    effect:{ support:2, stability:2 }, note:'Oversight: up to −45% corruption growth nationwide' },
-  { id:'acb2', tab:'government', name:'Anti-Corruption Bureau II', icon:'BadgeCheck', cost:38, months:5, graft:0.02, requires:'acb1',
-    desc:'Prosecutors with teeth. Only where Bureau I already operates.',
-    effect:{ support:3, stability:3 }, note:'Requires Bureau I · −60% growth · actively purges graft' },
-  { id:'pr', tab:'government', name:'Public Relations Office', icon:'Megaphone', cost:17, months:3, graft:0.10,
-    desc:'Counter-narrative and visible government competence.',
-    effect:{ support:7, hostility:-1 }, monthly:{ support:0.12 }, repBonus:0.015,
-    note:'Small monthly Reputation gain per office' },
-  { id:'census', tab:'government', name:'Regional Census', icon:'ClipboardList', cost:14, months:3, graft:0.08,
-    desc:'Counts people, villages and strangers. Lifts the fog fast.',
-    effect:{ intel:30 }, monthly:{ intel:0.10 } },
-  // ---- Security & Advisors
-  { id:'police', tab:'security', name:'Local Police Force', icon:'Siren', cost:28, months:4, graft:0.15, upkeep:0.08, insurgentDrain:2.5,
-    desc:'Garrisons and patrols. Works even in contested provinces.',
-    effect:{ hostility:-8, insurgents:-12, stability:4, support:-2 }, monthly:{ hostility:-0.12 },
-    note:'Can deploy under insurgent control · −2.5 insurgents/mo' },
-  { id:'border', tab:'security', name:'Border Checkpoints', icon:'Anchor', cost:25, months:4, graft:0.12, upkeep:0.06, insurgentDrain:0.5, infiltrationMult:0.4,
-    desc:'Chokes weapons and recruits crossing between provinces.',
-    effect:{ insurgents:-6, hostility:-3, support:-1 }, note:'Insurgent growth ×0.4 · −0.5 insurgents/mo · deploys under control' },
-  { id:'liaison', tab:'security', name:'Foreign Aid Liaison', icon:'HeartHandshake', cost:20, months:3, graft:0.05, repBonus:0.01,
-    desc:'Advisors who keep donors engaged and aid flowing.',
-    effect:{ support:1 }, note:'Up to +90% international aid when nationwide' },
-  { id:'subsidies', tab:'security', name:'Emergency Subsidies', icon:'Banknote', cost:12, months:1, graft:0.30, repeatable:true, inflationKick:5,
-    desc:'Cash and food handouts. Fast, repeatable, and inflationary.',
-    effect:{ support:6, hostility:-3, stability:3 }, note:'Repeatable · +5% inflation per purchase' },
-];
-const INIT_BY_ID = {};
-INITIATIVES.forEach((i) => { INIT_BY_ID[i.id] = i; });
-
-const costMult = (inflation) => 1 + (inflation / 100) * 1.2;
-
-/* ---------------------------------- STATE ---------------------------------- */
-const isHeld = (r) => r.insurgents >= 55 && r.hostility > r.support;
-
-function createInitialState() {
-  const rng = mulberry32(20260101);
-  const R = (a, b) => a + rng() * (b - a);
-  const regions = LAYOUT.map(([name, terrain], i) => {
-    let p;
-    if (i === 12) {
-      p = { population: 980, intel: 88, support: 72, hostility: 12, stability: 82, insurgents: 0 };
-    } else if (terrain === 'Urban') {
-      p = { population: R(420, 900), intel: R(40, 60), support: R(42, 56), hostility: R(28, 44), stability: R(38, 54), insurgents: rng() < 0.3 ? R(4, 12) : 0 };
-    } else if (terrain === 'Rural') {
-      p = { population: R(160, 380), intel: R(28, 44), support: R(36, 50), hostility: R(32, 48), stability: R(30, 44), insurgents: R(0, 18) };
-    } else {
-      p = { population: R(40, 130), intel: R(10, 24), support: R(20, 34), hostility: R(58, 74), stability: R(8, 22), insurgents: R(30, 60) };
-    }
-    const r = {
-      id: i, name, terrain, x: i % GRID, y: Math.floor(i / GRID),
-      population: Math.round(p.population), intel: Math.round(p.intel), support: Math.round(p.support),
-      hostility: Math.round(p.hostility), stability: Math.round(p.stability), insurgents: Math.round(p.insurgents),
-      activeRollouts: [], built: {}, unstableMonths: 0, fullyStable: false, held: false,
-    };
-    r.held = isHeld(r);
-    return r;
-  });
-  return {
-    month: 0, budget: 42, reputation: 65, inflation: 2, corruption: 5,
-    regions, programs: [], purchaseLog: [], graft: 0,
-    news: [
-      { id: 2, date: dateLabel(0), text: 'Command online. Press ▶ to begin the campaign.', tone: 'info' },
-      { id: 1, date: dateLabel(0), text: 'Briefing: insurgent cells are entrenched in the mountain provinces. Fund initiatives, stabilize provinces, keep the Republic solvent.', tone: 'info' },
-    ],
-    nid: 3, pid: 1, status: 'playing', endReason: '',
-  };
-}
-
-const neighbors = (i) => {
-  const x = i % GRID, y = Math.floor(i / GRID), o = [];
-  if (x > 0) o.push(i - 1);
-  if (x < GRID - 1) o.push(i + 1);
-  if (y > 0) o.push(i - GRID);
-  if (y < GRID - 1) o.push(i + GRID);
-  return o;
-};
-
-/* ------------------------------ MONTHLY FLOWS (deterministic) ------------------------------ */
-function computeFlows(s) {
-  const R = s.regions, N = R.length;
-  const cnt = (id) => R.reduce((n, r) => n + (r.built[id] ? 1 : 0), 0);
-  const oversight = Math.min(0.9, (cnt('acb1') / N) * 0.45 + (cnt('acb2') / N) * 0.6);
-  const stabilized = R.filter((r) => r.stability >= 75).length;
-  const held = R.filter(isHeld).length;
-  const lingering = R.filter((r) => r.stability < 50 && r.unstableMonths >= 24).length;
-
-  let tax = 0, upkeep = 0.6;
-  R.forEach((r) => {
-    let boost = 1;
-    Object.keys(r.built).forEach((id) => {
-      const it = INIT_BY_ID[id];
-      boost += it.taxBoost || 0;
-      upkeep += it.upkeep !== undefined ? it.upkeep : 0.03;
-    });
-    tax += (r.population / 1000) * Math.pow(r.stability / 100, 1.5) * 1.4 * boost;
-  });
-  tax *= 1 - (s.inflation / 100) * 0.5;
-  const aid = (0.4 + 2.6 * s.reputation / 100) * (1 - Math.min(0.85, (s.corruption / 100) * 1.4)) * (1 + 0.9 * cnt('liaison') / N);
-
-  const mk = (items) => {
-    const f = items.filter((x) => Math.abs(x[1]) >= 0.005);
-    return { items: f, total: f.reduce((a, x) => a + x[1], 0) };
-  };
-
-  const budget = mk([
-    ['Tax revenue', tax],
-    ['Stabilization dividend', 0.5 * stabilized],
-    ['International aid', aid],
-    ['Administration & upkeep', -upkeep],
-  ]);
-  const c = s.corruption;
-  const reputation = mk([
-    ['Diplomatic goodwill', 0.10],
-    ['Stabilized provinces', 0.04 * stabilized],
-    ['Public Relations Offices', 0.015 * cnt('pr')],
-    ['Foreign liaison network', 0.01 * cnt('liaison')],
-    ['Insurgent-held provinces', -0.12 * held],
-    ['Provinces stuck unstable', -0.03 * lingering],
-    ['Corruption scandals', -(c * 0.012 + Math.max(0, c - 25) * 0.02)],
-    ['Inflation unrest', -Math.max(0, s.inflation - 30) * 0.02],
-    ['Unpaid salaries (deficit)', s.budget < 0 ? -0.4 : 0],
-  ]);
-  const inflation = mk([['Price stabilization', -Math.min(0.8, Math.max(0, s.inflation - 1))]]);
-  const corruption = mk([
-    ['Unaudited spending', s.graft * 0.3 * (1 - oversight)],
-    ['Patronage networks', 0.10 * (1 - oversight)],
-    ['Insurgent smuggling', 0.03 * held],
-    ['Anti-corruption purges', -0.03 * cnt('acb2')],
-  ]);
-  return { budget, reputation, inflation, corruption, oversight, stabilized, held };
-}
-
-/* ------------------------------ PURCHASING ------------------------------ */
-function quote(s, init, regionId) {
-  const R = s.regions;
-  const eligible = (r) =>
-    (init.repeatable || !r.built[init.id]) &&
-    !r.activeRollouts.some((a) => a.initId === init.id) &&
-    !s.programs.some((p) => p.initId === init.id && p.queue.includes(r.id)) &&
-    (!init.requires || r.built[init.requires]);
-  let targets;
-  if (regionId !== null && regionId !== undefined) targets = eligible(R[regionId]) ? [regionId] : [];
-  else targets = R.filter(eligible).map((r) => r.id);
-  const raw = (regionId !== null && regionId !== undefined)
-    ? Math.max(3, init.cost * 0.3)
-    : init.cost * Math.max(0.3, targets.length / R.length);
-  const cost = Math.round(raw * costMult(s.inflation) * 10) / 10;
-  return { targets, cost };
-}
-
-function withNews(s, items) {
-  let nid = s.nid;
-  const added = items.slice().reverse().map((n) => ({ id: nid++, date: dateLabel(s.month), text: n.text, tone: n.tone || 'info' }));
-  return { ...s, news: added.concat(s.news).slice(0, 80), nid };
-}
-
-function buy(s, initId, regionId) {
-  if (s.status !== 'playing') return s;
-  const init = INIT_BY_ID[initId];
-  const q = quote(s, init, regionId);
-  if (!q.targets.length) return withNews(s, [{ text: init.name + ': no eligible provinces.', tone: 'warn' }]);
-  if (s.budget < q.cost) return withNews(s, [{ text: 'Treasury cannot cover ' + init.name + ' ($' + q.cost.toFixed(1) + 'M needed).', tone: 'warn' }]);
-
-  const isRegion = regionId !== null && regionId !== undefined;
-  const recent = s.purchaseLog.filter((m) => s.month - m < 3).length;
-  const spike = q.cost * 0.16 * (1 + 0.5 * recent) + (init.inflationKick || 0);
-  const order = q.targets.slice().sort((a, b) => s.regions[b].population - s.regions[a].population);
-  const prog = {
-    id: s.pid, initId, queue: order, total: order.length, done: 0,
-    parallel: isRegion ? 1 : 4,
-    scope: isRegion ? s.regions[regionId].name : 'Nationwide',
-  };
-  const news = [{
-    text: 'Funded ' + init.name + (isRegion ? ' in ' + s.regions[regionId].name : ' — ' + order.length + ' provinces queued') + ' ($' + q.cost.toFixed(1) + 'M).',
-    tone: 'info',
-  }];
-  if (spike >= 5) news.push({ text: 'Prices jump as new spending floods the economy (+' + spike.toFixed(1) + '% inflation).', tone: 'warn' });
-
-  const next = {
-    ...s,
-    budget: s.budget - q.cost,
-    inflation: clamp(s.inflation + spike),
-    graft: s.graft + q.cost * (init.graft !== undefined ? init.graft : 0.12) * 0.5,
-    programs: s.programs.concat([prog]),
-    purchaseLog: s.purchaseLog.filter((m) => s.month - m < 12).concat([s.month]),
-    pid: s.pid + 1,
-  };
-  return withNews(next, news);
-}
-
-/* ------------------------------ MONTH TICK ------------------------------ */
-function applyEffect(r, init) {
-  const e = init.effect, boost = (init.terrainBoost && init.terrainBoost[r.terrain]) || 1;
-  if (e.support) r.support = clamp(r.support + e.support * (e.support > 0 ? boost : 1));
-  if (e.hostility) r.hostility = clamp(r.hostility + e.hostility * (e.hostility < 0 ? boost : 1));
-  if (e.stability) r.stability = clamp(r.stability + e.stability);
-  if (e.intel) r.intel = clamp(r.intel + e.intel * TERRAIN[r.terrain].intel);
-  if (e.insurgents) r.insurgents = clamp(r.insurgents + e.insurgents);
-}
-
-function tick(s) {
-  const flows = computeFlows(s);
-  const out = [];
-  const say = (text, tone) => out.push({ text, tone: tone || 'info' });
-
-  const regions = s.regions.map((r) => ({
-    ...r, built: { ...r.built }, activeRollouts: r.activeRollouts.map((a) => ({ ...a })),
-  }));
-  let programs = s.programs.map((p) => ({ ...p, queue: p.queue.slice() }));
-  let budget = s.budget + flows.budget.total;
-  let reputation = s.reputation + flows.reputation.total;
-  let inflation = clamp(s.inflation + flows.inflation.total);
-  let corruption = clamp(s.corruption + flows.corruption.total);
-  let graft = s.graft * 0.7; if (graft < 0.01) graft = 0;
-  const month = s.month + 1;
-
-  /* A) progress rollouts */
-  const completions = {};
-  regions.forEach((r) => {
-    const keep = [];
-    r.activeRollouts.forEach((a) => {
-      const init = INIT_BY_ID[a.initId];
-      const stalled = r.insurgents >= 60 && init.tab !== 'security';
-      if (stalled && !a.stalled) say('Operations suspended in ' + r.name + ': insurgent control. Deploy security forces first.', 'warn');
-      a.stalled = stalled;
-      if (!stalled) a.monthsLeft -= 1;
-      if (a.monthsLeft <= 0) {
-        applyEffect(r, init);
-        if (!init.repeatable) r.built[init.id] = true;
-        (completions[init.id] = completions[init.id] || []).push(r.name);
-        const p = programs.find((x) => x.id === a.pid);
-        if (p) p.done += 1;
-      } else keep.push(a);
-    });
-    r.activeRollouts = keep;
-  });
-  Object.keys(completions).forEach((id) => {
-    const names = completions[id];
-    say(INIT_BY_ID[id].name + ' completed in ' + (names.length <= 3 ? names.join(', ') : names.length + ' provinces') + '.', 'good');
-  });
-
-  /* B) start queued rollouts */
-  programs.forEach((p) => {
-    const init = INIT_BY_ID[p.initId];
-    let active = regions.reduce((n, r) => n + r.activeRollouts.filter((a) => a.pid === p.id && !a.stalled).length, 0);
-    while (active < p.parallel && p.queue.length) {
-      const r = regions[p.queue.shift()];
-      if ((init.requires && !r.built[init.requires]) || (!init.repeatable && r.built[init.id])) { p.total -= 1; continue; }
-      const total = Math.max(1, Math.round(init.months * TERRAIN[r.terrain].rollout * (r.built.roads ? 0.75 : 1) * (r.intel < 40 ? 1.25 : 1)));
-      r.activeRollouts.push({ pid: p.id, initId: init.id, monthsLeft: total, total, stalled: false });
-      active += 1;
-    }
-  });
-  programs = programs.filter((p) => {
-    const active = regions.some((r) => r.activeRollouts.some((a) => a.pid === p.id));
-    const finished = p.queue.length === 0 && !active;
-    if (finished && p.parallel > 1) say('Program complete: ' + INIT_BY_ID[p.initId].name + ' (nationwide).', 'good');
-    return !finished;
-  });
-
-  /* C) province dynamics */
-  const snap = regions.map((r) => r.insurgents);
-  regions.forEach((r, i) => {
-    const T = TERRAIN[r.terrain];
-    let dS = 0, dH = 0, dI = 0, drain = 0, growthMult = 1;
-    Object.keys(r.built).forEach((id) => {
-      const it = INIT_BY_ID[id], m = it.monthly || {};
-      dS += m.support || 0; dH += m.hostility || 0; dI += (m.intel || 0) * T.intel;
-      drain += it.insurgentDrain || 0;
-      if (it.infiltrationMult) growthMult *= it.infiltrationMult;
-    });
-    dS -= Math.max(0, corruption - 10) * 0.01;
-    if (inflation > 20) dS -= (inflation - 20) * 0.01 * (r.terrain === 'Urban' ? 1.5 : 1);
-    if (r.stability > 70) dS += 0.05;
-    dH += (r.insurgents - 30) * 0.004;
-    const hostileN = neighbors(i).filter((j) => snap[j] >= 50).length;
-    dH += 0.05 * hostileN;
-    dI -= 0.15;
-
-    let ins = r.insurgents;
-    const gap = r.support - r.hostility;
-    if (gap < 0) ins += -gap * 0.012 * T.insurg * growthMult;
-    else ins -= 0.3 + gap * 0.05;
-    ins -= drain;
-    if (hostileN > 0 && ins < 10 && r.hostility > 40) ins += 0.8 * growthMult;
-    r.insurgents = clamp(ins);
-    r.support = clamp(r.support + dS);
-    r.hostility = clamp(r.hostility + dH);
-    r.intel = clamp(r.intel + dI);
-
-    const hostile = r.insurgents >= 5;
-    if (r.support > r.hostility && !hostile) {
-      r.stability = clamp(r.stability + T.stab * (1 + (r.support - r.hostility) / 100));
-    } else {
-      r.stability = clamp(r.stability - (0.8 + (hostile ? r.insurgents * 0.03 : 0) + Math.max(0, r.hostility - r.support) * 0.02));
-    }
-    r.unstableMonths = r.stability < 50 ? r.unstableMonths + 1 : 0;
-
-    if (r.stability >= 99.5 && !r.fullyStable) { r.fullyStable = true; r.stability = 100; say(r.name + ' is fully stabilized.', 'good'); }
-    else if (r.stability < 90 && r.fullyStable) r.fullyStable = false;
-
-    const nowHeld = isHeld(r);
-    if (nowHeld && !r.held) {
-      say(r.intel >= 40 ? 'Insurgents seize control of ' + r.name + '.' : 'Unconfirmed reports of an insurgent takeover in the ' + r.terrain.toLowerCase() + ' belt.', 'bad');
-    } else if (!nowHeld && r.held) {
-      say(r.intel >= 40 ? 'Government forces retake ' + r.name + '.' : 'Reports suggest an insurgent retreat in the ' + r.terrain.toLowerCase() + ' belt.', 'good');
-    }
-    r.held = nowHeld;
-  });
-
-  /* D) random events */
-  regions.forEach((r) => {
-    const known = r.intel >= 40;
-    const nm = known ? r.name : 'an unmapped ' + r.terrain.toLowerCase() + ' district';
-    const roll = Math.random();
-    if (r.terrain === 'Urban' && (r.support < 55 || corruption > 25) && roll < 0.06) {
-      r.stability = clamp(r.stability - 8); r.hostility = clamp(r.hostility + 3);
-      say('Mass protests in ' + nm + (corruption > 25 ? ' over corruption.' : ' over living conditions.'), 'warn');
-    } else if (r.terrain === 'Urban' && r.hostility > 45 && roll < 0.11) {
-      r.stability = clamp(r.stability - 5); r.support = clamp(r.support - 2);
-      say('Crime wave grips ' + nm + '.', 'warn');
-    } else if (r.terrain !== 'Urban' && r.insurgents >= 35 && roll < 0.06) {
-      r.hostility = clamp(r.hostility + 4); r.support = clamp(r.support - 3); r.stability = clamp(r.stability - 4);
-      say('Insurgent ambush reported near ' + nm + '.', 'bad');
-    } else if (r.terrain === 'Rural' && roll < 0.025) {
-      if (Math.random() < 0.5) { r.support = clamp(r.support + 4); say('Bumper harvest lifts spirits in ' + nm + '.', 'good'); }
-      else { r.support = clamp(r.support - 4); r.stability = clamp(r.stability - 3); say('Drought hits farmers in ' + nm + '.', 'warn'); }
-    } else if (r.terrain === 'Mountain' && r.insurgents > 10 && roll < 0.03) {
-      r.insurgents = clamp(r.insurgents + 6);
-      say('Recruitment drive suspected in ' + nm + '.', 'warn');
-    }
-  });
-  if (Math.random() < 0.025) { inflation = clamp(inflation + 3); say('Fuel price shock ripples through the economy (+3% inflation).', 'warn'); }
-  if (corruption < 20 && Math.random() < 0.02) { budget += 4; say('Donor conference pledges an extra $4.0M.', 'good'); }
-  if (corruption > 35 && Math.random() < 0.04) { budget -= 3; reputation -= 1; say('Donors freeze payments over corruption concerns (−$3.0M, −1 Reputation).', 'bad'); }
-
-  /* E) end conditions & warnings */
-  let status = s.status, endReason = s.endReason;
-  if (s.reputation >= 30 && reputation < 30 && reputation > 0) say('WARNING: international reputation below 30.', 'bad');
-  if (s.reputation >= 15 && reputation < 15 && reputation > 0) say('CRITICAL: reputation below 15. Allies are distancing themselves.', 'bad');
-  if (reputation <= 0) {
-    reputation = 0; status = 'lost';
-    endReason = 'International recognition collapsed. Donors withdrew and the mandate was revoked.';
-    say('GAME OVER: reputation has reached zero.', 'bad');
-  } else if (regions.filter((r) => r.stability >= 90).length >= VICTORY_TARGET) {
-    status = 'won';
-    endReason = VICTORY_TARGET + ' provinces are secure. Stage 1 complete.';
-    say('STAGE 1 COMPLETE: the Republic holds.', 'good');
-  }
-
-  const base = { ...s, month, budget, reputation: clamp(reputation), inflation, corruption, graft, regions, programs, status, endReason };
-  return withNews(base, out);
-}
-
-function reducer(s, a) {
-  switch (a.type) {
-    case 'tick': return s.status === 'playing' ? tick(s) : s;
-    case 'buy': return buy(s, a.initId, a.regionId);
-    case 'reset': return createInitialState();
-    default: return s;
-  }
-}
-
-/* ------------------------------ FOG-OF-WAR ESTIMATES ------------------------------ */
-function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-function est(r, key, val) {
-  if (r.intel >= 40) return { text: String(Math.round(val)), fogged: false, lo: val, hi: val };
-  const hw = Math.round(6 + (40 - r.intel) * 0.5);
-  const off = (hash(r.id * 13 + key.length * 7 + key.charCodeAt(0)) * 2 - 1) * hw * 0.6;
-  const c = val + off;
-  const lo = Math.round(clamp(c - hw)), hi = Math.round(clamp(c + hw));
-  return { text: lo + '–' + hi, fogged: true, lo, hi };
-}
-</script>
-
-<!-- ============================ UI (React + Babel) ============================ -->
-<script type="text/babel" data-presets="react">
-const { useState, useEffect, useReducer, useMemo } = React;
-
-const sgn = (v, d = 2) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
-
-const TERRAIN_BADGE = { Urban: 'bg-sky-900/80 text-sky-200', Rural: 'bg-lime-900/70 text-lime-200', Mountain: 'bg-stone-700/80 text-amber-200' };
-const TERRAIN_BG = { Urban: 'from-slate-900 to-sky-950/60', Rural: 'from-slate-900 to-lime-950/40', Mountain: 'from-slate-900 to-stone-800/70' };
-const NEWS_TONE = { info: 'text-slate-300', good: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-red-400' };
-
-const stabTier = (v) => (v >= 99.5 ? 'full' : v >= 75 ? 'good' : v >= 40 ? 'mid' : 'low');
-const STAB_BAR = { full: 'bg-emerald-400', good: 'bg-lime-400', mid: 'bg-amber-400', low: 'bg-red-500' };
-const STAB_BORDER = {
-  full: 'border-emerald-400/80 shadow-[0_0_12px_rgba(52,211,153,0.35)]',
-  good: 'border-lime-500/50', mid: 'border-amber-500/40', low: 'border-red-500/40',
-};
-const EFFECT_LABEL = { support: 'Support', hostility: 'Hostility', intel: 'Intel', stability: 'Stability', insurgents: 'Insurgents' };
-const TABS = [
-  { id: 'civilian', label: 'Civilian', icon: 'HeartHandshake' },
-  { id: 'government', label: 'Government', icon: 'Landmark' },
-  { id: 'security', label: 'Security & Advisors', icon: 'ShieldCheck' },
-];
-
-function Icon({ name, size = 16, className = '', strokeWidth = 2 }) {
-  let kids = null;
+/* ----------------------------- Save -------------------------------- */
+const SAVE_KEY = 'nova_save_v1';
+let save = loadSave();
+function loadSave() {
   try {
-    const node = window.lucide && window.lucide.icons && window.lucide.icons[name];
-    if (node) {
-      let list = null;
-      if (Array.isArray(node)) list = typeof node[0] === 'string' ? (node[2] || []) : node;
-      else if (node.iconNode) list = node.iconNode;
-      if (list) kids = list.map((c, i) => React.createElement(c[0], Object.assign({}, c[1], { key: i })));
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (s && typeof s === 'object') {
+      s.unlocked = s.unlocked | 0;
+      s.best = s.best || {};
+      s.settings = s.settings || {};
+      return s;
     }
-  } catch (e) { kids = null; }
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
-      className={'shrink-0 ' + className} aria-hidden="true">
-      {kids || <circle cx="12" cy="12" r="4" />}
-    </svg>
-  );
+  } catch (e) {}
+  return { unlocked: 0, best: {}, settings: { sound: true, music: false } };
+}
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
 }
 
-function Bar({ value, cls, band, h = 'h-1.5' }) {
-  return (
-    <div className={'relative ' + h + ' rounded bg-slate-800 overflow-hidden'}>
-      {band ? (
-        <div className="absolute inset-y-0 band-stripes" style={{ left: band.lo + '%', width: Math.max(3, band.hi - band.lo) + '%' }} />
-      ) : (
-        <div className={'absolute inset-y-0 left-0 transition-all duration-500 ' + cls} style={{ width: clamp(value) + '%' }} />
-      )}
-    </div>
-  );
-}
+/* ----------------------------- Sound ------------------------------- */
+const Sound = (function () {
+  let ctx = null, master = null, sfx = null, music = null;
+  let musicOn = save.settings.music, sfxOn = save.settings.sound;
+  let musicTimer = null, step = 0;
 
-/* ------------------------------ HUD ------------------------------ */
-function Meter({ label, icon, value, delta, goodUp, pct, bar, tipTitle, flow, extra, align }) {
-  const good = goodUp ? delta >= 0 : delta <= 0;
-  return (
-    <div className="group relative" tabIndex={0}>
-      <div className="flex items-center gap-2 rounded-md border border-slate-700/80 bg-slate-900/80 px-2.5 py-1.5 min-w-[132px] cursor-help">
-        <Icon name={icon} size={16} className="text-emerald-400" />
-        <div className="flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400">{label}</span>
-            <span className={'text-[10px] font-mono ' + (good ? 'text-emerald-400' : 'text-red-400')}>{sgn(delta)}/mo</span>
-          </div>
-          <div className="font-mono text-sm text-slate-100 leading-none">{value}</div>
-          <div className="mt-1 h-1 rounded bg-slate-800 overflow-hidden"><div className={'h-full rounded ' + bar} style={{ width: clamp(pct) + '%' }} /></div>
-        </div>
-      </div>
-      <div className={'pointer-events-none absolute top-full z-50 mt-2 hidden w-72 rounded-md border border-emerald-800/70 bg-slate-950 p-3 text-xs shadow-xl group-hover:block group-focus:block ' + (align === 'right' ? 'right-0' : 'left-0')}>
-        <div className="mb-1.5 font-mono text-[11px] uppercase tracking-widest text-emerald-400">{tipTitle}</div>
-        {flow.items.length === 0 && <div className="text-slate-500">No active changes.</div>}
-        {flow.items.map((it, i) => {
-          const ok = goodUp ? it[1] >= 0 : it[1] <= 0;
-          return (
-            <div key={i} className="flex justify-between gap-3 py-0.5">
-              <span className="text-slate-300">{it[0]}</span>
-              <span className={'font-mono ' + (ok ? 'text-emerald-400' : 'text-red-400')}>{sgn(it[1])}</span>
-            </div>
-          );
-        })}
-        <div className="mt-1.5 flex justify-between border-t border-slate-800 pt-1.5 font-semibold">
-          <span className="text-slate-200">Net next month</span>
-          <span className={'font-mono ' + (good ? 'text-emerald-400' : 'text-red-400')}>{sgn(flow.total)}</span>
-        </div>
-        {extra && extra.map((t, i) => <div key={i} className="mt-1 text-[11px] text-slate-400">{t}</div>)}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------ MAP ------------------------------ */
-function Tile({ r, selected, onSelect }) {
-  const T = TERRAIN[r.terrain];
-  const fogged = r.intel < 40;
-  const stb = est(r, 'stability', r.stability);
-  const tier = stabTier(r.stability);
-  const held = !fogged && isHeld(r);
-  const threat = !fogged && r.insurgents >= 5;
-  return (
-    <button onClick={() => onSelect(r.id)}
-      className={'relative aspect-square min-w-0 overflow-hidden rounded-md border bg-gradient-to-br p-1.5 text-left transition hover:brightness-125 ' +
-        TERRAIN_BG[r.terrain] + ' ' + (fogged ? 'border-slate-700' : STAB_BORDER[tier]) + ' ' + (selected ? 'ring-2 ring-emerald-300 ' : '') + (held ? 'held' : '')}>
-      <div className="flex items-start justify-between gap-1">
-        <span className={'inline-flex items-center gap-0.5 rounded px-1 py-px text-[8px] sm:text-[9px] font-semibold uppercase tracking-wide ' + TERRAIN_BADGE[r.terrain]}>
-          <Icon name={T.icon} size={9} />{r.terrain.slice(0, 3)}
-        </span>
-        {r.activeRollouts.length > 0 && (
-          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-900/80 px-1 py-px text-[8px] sm:text-[9px] font-mono text-emerald-200">
-            <Icon name="Hammer" size={9} />{r.activeRollouts.length}
-          </span>
-        )}
-      </div>
-      <div className="mt-1 text-[9px] sm:text-[11px] font-semibold leading-tight text-slate-100 line-clamp-2">{r.name}</div>
-      <div className="absolute inset-x-1.5 bottom-1.5">
-        <div className="mb-0.5 flex items-center justify-between font-mono text-[9px] text-slate-300">
-          <span>{fogged ? '??' : Math.round(r.stability) + '%'}</span>
-          <span className="flex items-center gap-0.5">
-            {fogged && <Icon name="EyeOff" size={9} className="text-slate-400" />}
-            {held && <Icon name="Flame" size={10} className="text-red-400" />}
-            {!held && threat && <Icon name="AlertTriangle" size={9} className="text-amber-400" />}
-            {tier === 'full' && !fogged && <Icon name="BadgeCheck" size={10} className="text-emerald-300" />}
-          </span>
-        </div>
-        <Bar value={r.stability} cls={STAB_BAR[tier]} band={fogged ? stb : null} />
-      </div>
-      {fogged && <div className="fog-layer pointer-events-none absolute inset-0" style={{ opacity: 0.3 + ((40 - r.intel) / 40) * 0.4 }} />}
-    </button>
-  );
-}
-
-/* ------------------------------ INSPECTOR ------------------------------ */
-function Stat({ label, value, cls, e }) {
-  return (
-    <div className="mb-2">
-      <div className="mb-0.5 flex justify-between text-[11px]">
-        <span className="uppercase tracking-wider text-slate-400">{label}</span>
-        <span className="font-mono text-slate-200">{e ? e.text + (e.fogged ? ' (est.)' : '') : Math.round(value)}</span>
-      </div>
-      <Bar value={value} cls={cls} band={e && e.fogged ? e : null} h="h-2" />
-    </div>
-  );
-}
-
-function Inspector({ r, state }) {
-  if (!r) {
-    return (
-      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-400">
-        <div className="mb-1 flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-emerald-400"><Icon name="Crosshair" size={14} />Region Inspector</div>
-        Select a province on the map to review its intel, mood and active rollouts.
-      </div>
-    );
+  function init() {
+    if (ctx) return;
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { return; }
+    master = ctx.createGain(); master.gain.value = 0.85; master.connect(ctx.destination);
+    sfx = ctx.createGain(); sfx.gain.value = 0.55; sfx.connect(master);
+    music = ctx.createGain(); music.gain.value = 0.0; music.connect(master);
   }
-  const T = TERRAIN[r.terrain];
-  const fogged = r.intel < 40;
-  const sup = est(r, 'support', r.support), hos = est(r, 'hostility', r.hostility), stb = est(r, 'stability', r.stability);
-  const rate = T.stab * (1 + (r.support - r.hostility) / 100);
-  const stabilizing = r.support > r.hostility && r.insurgents < 5;
-  let status;
-  if (fogged) status = { t: 'Intel too low to assess trend. Build intel.', c: 'text-slate-400' };
-  else if (r.stability >= 99.5) status = { t: 'Fully stabilized.', c: 'text-emerald-300' };
-  else if (stabilizing) status = { t: 'Stabilizing: about ' + Math.ceil((100 - r.stability) / rate) + ' months to 100%.', c: 'text-lime-300' };
-  else if (r.insurgents >= 5) status = { t: 'Insurgents present: stability is not improving.', c: 'text-red-400' };
-  else status = { t: 'Hostility exceeds support: losing ground.', c: 'text-amber-300' };
-  const threat = r.insurgents < 5 ? 'None detected' : r.insurgents < 30 ? 'Isolated cells' : r.insurgents < 55 ? 'Active insurgency' : 'Insurgent-controlled';
-  const queued = state.programs.filter((p) => p.queue.includes(r.id));
-  const builtIds = Object.keys(r.built);
+  function resume() {
+    init();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (musicOn) startMusic(); else stopMusic();
+  }
+  function tone(freq, dur, type, vol, dest, slideTo) {
+    if (!ctx || !sfxOn && dest === sfx) return;
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine';
+    const t = ctx.currentTime;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || sfx);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  function launch() { if (sfxOn) tone(620, 0.20, 'triangle', 0.32, sfx, 180); }
+  function bounce(v) {
+    if (!sfxOn) return;
+    const vol = Math.min(0.32, 0.06 + v * 0.00016);
+    tone(220 + Math.min(260, v * 0.18), 0.10, 'sine', vol, sfx);
+  }
+  function bumper() {
+    if (!sfxOn) return;
+    tone(760, 0.12, 'square', 0.22, sfx, 1200);
+    tone(1520, 0.12, 'sine', 0.12, sfx);
+  }
+  function star() {
+    if (!sfxOn) return;
+    tone(880, 0.10, 'sine', 0.22, sfx);
+    setTimeout(() => sfxOn && tone(1320, 0.12, 'sine', 0.20, sfx), 60);
+  }
+  function hazard() { if (sfxOn) tone(200, 0.26, 'sawtooth', 0.30, sfx, 70); }
+  function win() {
+    if (!sfxOn) return;
+    const notes = [523, 659, 784, 1047, 1319];
+    notes.forEach((n, i) => setTimeout(() => sfxOn && tone(n, 0.30, 'sine', 0.26, sfx), i * 90));
+  }
+  function ui() { if (sfxOn) tone(680, 0.07, 'sine', 0.18, sfx); }
 
-  return (
-    <div className="rounded-lg border border-emerald-900/60 bg-slate-900/70 p-3">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-widest text-emerald-400">Region Inspector</div>
-          <div className="text-lg font-bold leading-tight text-slate-100">{r.name}</div>
-        </div>
-        <span className={'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ' + TERRAIN_BADGE[r.terrain]}>
-          <Icon name={T.icon} size={11} />{r.terrain}
-        </span>
-      </div>
-      <div className="mb-2 text-[11px] text-slate-400">Population {r.population}k · Grid {String.fromCharCode(65 + r.x)}{r.y + 1}</div>
-      {fogged && (
-        <div className="mb-2 flex items-center gap-1.5 rounded border border-slate-700 bg-slate-800/60 px-2 py-1 text-[11px] text-slate-300">
-          <Icon name="EyeOff" size={12} />Fog of war: readings are estimates (intel below 40).
-        </div>
-      )}
-      <Stat label="Intel" value={r.intel} cls="bg-sky-400" e={{ text: String(Math.round(r.intel)), fogged: false }} />
-      <Stat label="Support" value={r.support} cls="bg-emerald-400" e={sup} />
-      <Stat label="Hostility" value={r.hostility} cls="bg-red-500" e={hos} />
-      <Stat label="Stability" value={r.stability} cls={STAB_BAR[stabTier(r.stability)]} e={stb} />
-      <div className="mb-2 flex justify-between text-[11px]">
-        <span className="uppercase tracking-wider text-slate-400">Insurgents</span>
-        <span className={'font-mono ' + (fogged ? 'text-slate-400' : r.insurgents >= 55 ? 'text-red-400' : 'text-slate-200')}>{fogged ? 'Unknown' : threat + ' (' + Math.round(r.insurgents) + ')'}</span>
-      </div>
-      <div className={'mb-3 text-xs ' + status.c}>{status.t}</div>
-      {!fogged && r.insurgents >= 60 && (
-        <div className="mb-3 rounded border border-red-900 bg-red-950/50 p-2 text-[11px] text-red-300">
-          Insurgent control halts civil and government rollouts here. Only Security initiatives can deploy.
-        </div>
-      )}
-      <div className="mb-1 text-[10px] uppercase tracking-widest text-slate-500">Active rollouts</div>
-      {r.activeRollouts.length === 0 && queued.length === 0 && <div className="mb-2 text-xs text-slate-500">None.</div>}
-      {r.activeRollouts.map((a, i) => {
-        const it = INIT_BY_ID[a.initId];
-        return (
-          <div key={i} className="mb-1.5">
-            <div className="flex justify-between text-[11px]">
-              <span className="flex items-center gap-1 text-slate-200"><Icon name={it.icon} size={11} />{it.name}</span>
-              <span className={'font-mono ' + (a.stalled ? 'text-red-400' : 'text-slate-400')}>{a.stalled ? 'STALLED' : a.monthsLeft + ' mo left'}</span>
-            </div>
-            <Bar value={((a.total - a.monthsLeft) / a.total) * 100} cls={a.stalled ? 'bg-red-500' : 'bg-emerald-500'} />
-          </div>
-        );
-      })}
-      {queued.map((p) => (
-        <div key={p.id} className="mb-1 flex items-center gap-1 text-[11px] text-slate-500"><Icon name="Clock" size={11} />Queued: {INIT_BY_ID[p.initId].name}</div>
-      ))}
-      <div className="mb-1 mt-2 text-[10px] uppercase tracking-widest text-slate-500">Completed ({builtIds.length})</div>
-      <div className="flex flex-wrap gap-1">
-        {builtIds.length === 0 && <span className="text-xs text-slate-500">Nothing built yet.</span>}
-        {builtIds.map((id) => (
-          <span key={id} title={INIT_BY_ID[id].name} className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-            <Icon name={INIT_BY_ID[id].icon} size={10} className="text-emerald-400" />{INIT_BY_ID[id].name}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
+  const scaleNotes = [0, 3, 5, 7, 10, 12, 15];
+  function startMusic() {
+    init(); if (!ctx) return;
+    music.gain.cancelScheduledValues(ctx.currentTime);
+    music.gain.linearRampToValueAtTime(0.14, ctx.currentTime + 1.2);
+    if (musicTimer) return;
+    musicTimer = setInterval(() => {
+      if (!ctx || !musicOn) return;
+      const semi = scaleNotes[(Math.random() * scaleNotes.length) | 0];
+      const f = 220 * Math.pow(2, semi / 12);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = ctx.currentTime;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      o.connect(g); g.connect(music); o.start(t); o.stop(t + 1.5);
+      if (step % 4 === 0) {
+        const b = ctx.createOscillator(), bg = ctx.createGain();
+        b.type = 'triangle'; b.frequency.value = 110;
+        bg.gain.setValueAtTime(0.0001, t);
+        bg.gain.exponentialRampToValueAtTime(0.4, t + 0.04);
+        bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+        b.connect(bg); bg.connect(music); b.start(t); b.stop(t + 0.9);
+      }
+      step++;
+    }, 520);
+  }
+  function stopMusic() {
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    if (ctx && music) music.gain.linearRampToValueAtTime(0.0, ctx.currentTime + 0.4);
+  }
+  function setMusic(v) { musicOn = v; save.settings.music = v; persist(); v ? startMusic() : stopMusic(); }
+  function setSfx(v) { sfxOn = v; save.settings.sound = v; persist(); if (v) ui(); }
+  return {
+    resume, launch, bounce, bumper, star, hazard, win, ui,
+    setMusic, setSfx, isMusic: () => musicOn, isSfx: () => sfxOn
+  };
+})();
+
+/* --------------------------- Levels -------------------------------- */
+// Each level: pad (launch), goal, stars[], pegs[], bumpers[], hazards[], walls[] (extra segments).
+// Boundary is added automatically. Goals are kept in open space so every level is solvable.
+function L(o) { return o; }
+const LEVELS = [
+  L({ pad: { x: 200, y: 610 }, goal: { x: 1040, y: 180, r: 48 },
+    stars: [{ x: 640, y: 300 }, { x: 880, y: 360 }, { x: 980, y: 520 }],
+    pegs: [], bumpers: [], hazards: [], walls: [] }),
+
+  L({ pad: { x: 200, y: 610 }, goal: { x: 1060, y: 560, r: 46 },
+    stars: [{ x: 380, y: 300 }, { x: 700, y: 250 }, { x: 980, y: 360 }],
+    pegs: [{ x: 640, y: 380, r: 18 }], bumpers: [], hazards: [],
+    walls: [{ x1: 500, y1: 470, x2: 900, y2: 470 }] }),
+
+  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 160, r: 46 },
+    stars: [{ x: 520, y: 300 }, { x: 820, y: 250 }, { x: 1000, y: 420 }],
+    pegs: [{ x: 400, y: 480, r: 16 }], bumpers: [{ x: 760, y: 430, r: 30 }],
+    hazards: [], walls: [] }),
+
+  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 200, r: 46 },
+    stars: [{ x: 420, y: 330 }, { x: 760, y: 300 }, { x: 980, y: 420 }],
+    pegs: [], bumpers: [], hazards: [{ x: 640, y: 430, r: 34 }], walls: [] }),
+
+  L({ pad: { x: 160, y: 610 }, goal: { x: 1120, y: 160, r: 44 },
+    stars: [{ x: 400, y: 300 }, { x: 820, y: 300 }, { x: 1000, y: 500 }],
+    pegs: [], bumpers: [], hazards: [{ x: 920, y: 620, r: 30 }],
+    walls: [{ x1: 640, y1: INSET, x2: 640, y2: 420 }, { x1: 640, y1: 520, x2: 640, y2: VH - INSET }] }),
+
+  L({ pad: { x: 160, y: 620 }, goal: { x: 1120, y: 560, r: 44 },
+    stars: [{ x: 360, y: 260 }, { x: 640, y: 200 }, { x: 980, y: 420 }],
+    pegs: [], bumpers: [{ x: 480, y: 380, r: 28 }, { x: 820, y: 300, r: 28 }],
+    hazards: [{ x: 560, y: 600, r: 28 }],
+    walls: [{ x1: 700, y1: 460, x2: 1100, y2: 460 }] }),
+
+  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 160, r: 44 },
+    stars: [{ x: 400, y: 300 }, { x: 900, y: 300 }, { x: 1040, y: 420 }],
+    pegs: [{ x: 670, y: 300, r: 16 }], bumpers: [{ x: 300, y: 360, r: 24 }],
+    hazards: [{ x: 520, y: 420, r: 30 }, { x: 820, y: 420, r: 30 }], walls: [] }),
+
+  L({ pad: { x: 160, y: 360 }, goal: { x: 1120, y: 360, r: 44 },
+    stars: [{ x: 400, y: 500 }, { x: 640, y: 560 }, { x: 900, y: 500 }],
+    pegs: [], bumpers: [], hazards: [{ x: 300, y: 600, r: 26 }],
+    walls: [{ x1: 640, y1: INSET, x2: 640, y2: 360 }] }),
+
+  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 560, r: 44 },
+    stars: [{ x: 300, y: 260 }, { x: 640, y: 460 }, { x: 1000, y: 300 }],
+    pegs: [], bumpers: [{ x: 420, y: 430, r: 24 }, { x: 680, y: 300, r: 24 }, { x: 940, y: 430, r: 24 }],
+    hazards: [{ x: 560, y: 600, r: 26 }], walls: [] }),
+
+  L({ pad: { x: 160, y: 610 }, goal: { x: 1120, y: 160, r: 42 },
+    stars: [{ x: 350, y: 250 }, { x: 760, y: 200 }, { x: 1020, y: 420 }],
+    pegs: [{ x: 600, y: 520, r: 14 }], bumpers: [{ x: 360, y: 380, r: 24 }],
+    hazards: [{ x: 700, y: 460, r: 28 }],
+    walls: [{ x1: 500, y1: 300, x2: 900, y2: 300 }, { x1: 900, y1: 300, x2: 900, y2: 600 }] }),
+
+  L({ pad: { x: 160, y: 360 }, goal: { x: 1120, y: 560, r: 42 },
+    stars: [{ x: 250, y: 200 }, { x: 700, y: 560 }, { x: 1000, y: 300 }],
+    pegs: [{ x: 1050, y: 430, r: 14 }], bumpers: [{ x: 300, y: 560, r: 22 }],
+    hazards: [{ x: 650, y: 200, r: 26 }],
+    walls: [{ x1: 400, y1: INSET, x2: 400, y2: 400 }, { x1: 400, y1: 400, x2: 900, y2: 400 }, { x1: 900, y1: 400, x2: 900, y2: VH - INSET }] }),
+
+  L({ pad: { x: 640, y: 640 }, goal: { x: 640, y: 120, r: 46 },
+    stars: [{ x: 640, y: 460 }, { x: 360, y: 200 }, { x: 920, y: 200 }],
+    pegs: [{ x: 640, y: 300, r: 16 }],
+    bumpers: [{ x: 400, y: 360, r: 24 }, { x: 880, y: 360, r: 24 }],
+    hazards: [{ x: 300, y: 520, r: 26 }, { x: 980, y: 520, r: 26 }], walls: [] })
+];
+
+/* --------------------------- State --------------------------------- */
+let state = 'menu';      // menu | levels | settings | play | win | paused
+let level = null;        // active runtime level
+let levelIndex = 0;
+let ball = { x: 0, y: 0, vx: 0, vy: 0, held: true, r: BALL_R };
+let starsCollected = 0;
+let score = 0;
+let earnedStars = 0;
+let shake = 0;
+let time = 0;
+let acc = 0;
+let idleTimer = 0;
+let winAnim = 0;
+let hintPulse = 0;
+let particles = [];
+let trail = [];
+let aiming = false;
+let aim = { x: 0, y: 0 };
+let uiButtons = [];      // hit regions for current state
+const MAX_SPEED = 2050;
+
+// starfield
+const stars_bg = [];
+for (let i = 0; i < 140; i++) {
+  stars_bg.push({
+    x: Math.random() * VW, y: Math.random() * VH,
+    r: Math.random() * 1.6 + 0.4, p: Math.random() * Math.PI * 2,
+    s: Math.random() * 8 + 3
+  });
 }
 
-/* ------------------------------ INITIATIVES ------------------------------ */
-function Chip({ k, v }) {
-  const goodWhenNeg = k === 'hostility' || k === 'insurgents';
-  const good = goodWhenNeg ? v < 0 : v > 0;
-  return (
-    <span className={'rounded px-1.5 py-0.5 text-[10px] font-mono ' + (good ? 'bg-emerald-950 text-emerald-300' : 'bg-red-950 text-red-300')}>
-      {EFFECT_LABEL[k]} {v > 0 ? '+' : '−'}{Math.abs(v)}
-    </span>
-  );
+/* --------------------------- Helpers ------------------------------- */
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function inRect(x, y, b) { return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+function boundary() {
+  const a = INSET, b = VW - INSET, c = VH - INSET;
+  return [
+    { x1: a, y1: a, x2: b, y2: a },
+    { x1: b, y1: a, x2: b, y2: c },
+    { x1: b, y1: c, x2: a, y2: c },
+    { x1: a, y1: c, x2: a, y2: a }
+  ];
 }
 
-function InitiativeCard({ init, state, regionId, dispatch }) {
-  const q = quote(state, init, regionId);
-  const canAfford = state.budget >= q.cost;
-  const nat = regionId === null;
-  const ok = q.targets.length > 0 && canAfford && state.status === 'playing';
-  const eff = Object.keys(init.effect);
-  let label;
-  if (q.targets.length === 0) label = init.requires ? 'Needs ' + INIT_BY_ID[init.requires].name : 'Nothing to roll out';
-  else label = (nat ? 'Fund nationwide' : 'Fund here');
-  const baseCost = Math.round(q.cost / costMult(state.inflation) * 10) / 10;
-  return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
-      <div className="mb-1 flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="rounded-md bg-emerald-950 p-1.5 text-emerald-400"><Icon name={init.icon} size={16} /></div>
-          <div>
-            <div className="text-sm font-semibold leading-tight text-slate-100">{init.name}</div>
-            <div className="text-[10px] text-slate-500">{init.months} mo base rollout · {init.repeatable ? 'repeatable' : 'one per province'}</div>
-          </div>
-        </div>
-        <div className="text-right">
-          <div className={'font-mono text-sm font-bold ' + (canAfford ? 'text-emerald-300' : 'text-red-400')}>${q.cost.toFixed(1)}M</div>
-          {state.inflation >= 5 && q.targets.length > 0 && <div className="font-mono text-[10px] text-slate-500 line-through">${baseCost.toFixed(1)}M</div>}
-        </div>
-      </div>
-      <div className="mb-2 text-xs text-slate-400">{init.desc}</div>
-      <div className="mb-2 flex flex-wrap gap-1">
-        {eff.map((k) => <Chip key={k} k={k} v={init.effect[k]} />)}
-      </div>
-      {init.note && <div className="mb-2 text-[11px] text-sky-300/90">{init.note}</div>}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-500">
-          {q.targets.length > 0 ? (nat ? q.targets.length + ' provinces · 4 at a time' : state.regions[regionId].name) : ''}
-        </span>
-        <button disabled={!ok} onClick={() => dispatch({ type: 'buy', initId: init.id, regionId })}
-          className={'rounded-md px-3 py-1.5 text-xs font-semibold transition ' + (ok ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'cursor-not-allowed bg-slate-800 text-slate-500')}>
-          {q.targets.length > 0 && !canAfford ? 'Insufficient funds' : label}
-        </button>
-      </div>
-    </div>
-  );
+function startLevel(i) {
+  levelIndex = clamp(i, 0, LEVELS.length - 1);
+  const src = LEVELS[levelIndex];
+  level = {
+    pad: { x: src.pad.x, y: src.pad.y },
+    goal: { x: src.goal.x, y: src.goal.y, r: src.goal.r },
+    stars: src.stars.map(s => ({ x: s.x, y: s.y, got: false, p: Math.random() * 6.28 })),
+    pegs: src.pegs.map(p => ({ x: p.x, y: p.y, r: p.r })),
+    bumpers: src.bumpers.map(b => ({ x: b.x, y: b.y, r: b.r, pulse: 0 })),
+    hazards: src.hazards.map(h => ({ x: h.x, y: h.y, r: h.r, p: Math.random() * 6.28 })),
+    walls: src.walls.concat(boundary())
+  };
+  ball.x = level.pad.x; ball.y = level.pad.y; ball.vx = 0; ball.vy = 0; ball.held = true;
+  starsCollected = 0;
+  particles = []; trail = []; aiming = false; idleTimer = 0; winAnim = 0;
+  state = 'play';
 }
 
-function Drawer({ state, dispatch, tab, setTab, scope, setScope, selected }) {
-  const regionId = scope === 'region' && selected !== null ? selected : null;
-  const list = INITIATIVES.filter((i) => i.tab === tab);
-  return (
-    <div className="flex h-full min-h-0 flex-col rounded-lg border border-slate-800 bg-slate-950/80">
-      <div className="border-b border-slate-800 p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Initiatives</div>
-          <div className="flex rounded-md border border-slate-700 text-[11px]">
-            <button onClick={() => setScope('nation')} className={'rounded-l-md px-2 py-1 ' + (scope === 'nation' || selected === null ? 'bg-emerald-700 text-white' : 'text-slate-400')}>Nationwide</button>
-            <button disabled={selected === null} onClick={() => setScope('region')}
-              className={'max-w-[130px] truncate rounded-r-md px-2 py-1 ' + (scope === 'region' && selected !== null ? 'bg-emerald-700 text-white' : 'text-slate-400') + (selected === null ? ' cursor-not-allowed opacity-50' : '')}>
-              {selected !== null ? state.regions[selected].name : 'Selected province'}
-            </button>
-          </div>
-        </div>
-        <div className="flex gap-1">
-          {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={'flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold ' + (tab === t.id ? 'bg-emerald-900/70 text-emerald-200' : 'bg-slate-900 text-slate-400 hover:text-slate-200')}>
-              <Icon name={t.icon} size={12} /><span className="truncate">{t.label}</span>
-            </button>
-          ))}
-        </div>
-        {regionId !== null && <div className="mt-2 text-[11px] text-slate-400">Provincial funding costs about 30% of the national price.</div>}
-      </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-        {state.programs.length > 0 && (
-          <div className="mb-1 rounded-lg border border-emerald-900/50 bg-emerald-950/20 p-2">
-            <div className="mb-1 text-[10px] uppercase tracking-widest text-emerald-400">Active programs ({state.programs.length})</div>
-            <div className="max-h-28 space-y-1.5 overflow-y-auto">
-              {state.programs.map((p) => (
-                <div key={p.id}>
-                  <div className="flex justify-between text-[11px] text-slate-300">
-                    <span className="truncate">{INIT_BY_ID[p.initId].name} · {p.scope}</span>
-                    <span className="font-mono text-slate-400">{p.done}/{p.total}</span>
-                  </div>
-                  <Bar value={p.total ? (p.done / p.total) * 100 : 100} cls="bg-emerald-500" />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        {list.map((init) => <InitiativeCard key={init.id} init={init} state={state} regionId={regionId} dispatch={dispatch} />)}
-      </div>
-    </div>
-  );
+function resetBall() {
+  ball.x = level.pad.x; ball.y = level.pad.y; ball.vx = 0; ball.vy = 0; ball.held = true;
+  trail = []; aiming = false; idleTimer = 0;
 }
 
-/* ------------------------------ MODALS ------------------------------ */
-function Modal({ children }) {
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-emerald-800/70 bg-slate-950 p-5 shadow-2xl">{children}</div>
-    </div>
-  );
+function launch() {
+  const dx = level.pad.x - aim.x, dy = level.pad.y - aim.y;
+  const d = Math.hypot(dx, dy);
+  if (d < MIN_PULL) { aiming = false; return; }
+  const speed = Math.min(d * PULL_K, MAX_LAUNCH);
+  ball.vx = dx / d * speed; ball.vy = dy / d * speed;
+  ball.held = false; aiming = false; idleTimer = 0;
+  Sound.launch();
+  spawnBurst(ball.x, ball.y, '#36e2ff', 14, 220);
 }
 
-/* ------------------------------ APP ------------------------------ */
-function App() {
-  const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
-  const [running, setRunning] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [selected, setSelected] = useState(null);
-  const [tab, setTab] = useState('civilian');
-  const [scope, setScope] = useState('nation');
-  const [briefing, setBriefing] = useState(true);
-
-  const over = state.status !== 'playing';
-
-  useEffect(() => {
-    if (!running || over || briefing) return undefined;
-    const t = setInterval(() => dispatch({ type: 'tick' }), SPEEDS[speed]);
-    return () => clearInterval(t);
-  }, [running, speed, over, briefing]);
-  useEffect(() => { if (over) setRunning(false); }, [over]);
-
-  const flows = useMemo(() => computeFlows(state), [state]);
-  const secure = state.regions.filter((r) => r.stability >= 90).length;
-  const sel = selected !== null ? state.regions[selected] : null;
-  const costFactor = costMult(state.inflation);
-
-  const restart = () => { dispatch({ type: 'reset' }); setRunning(false); setSelected(null); setScope('nation'); setBriefing(false); };
-
-  return (
-    <div className="flex h-screen flex-col bg-transparent text-slate-200">
-      {/* ---------------- HUD ---------------- */}
-      <header className="relative z-40 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-emerald-900/60 bg-slate-950/95 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <div className="rounded-md border border-emerald-700 bg-emerald-950 p-1.5 text-emerald-400"><Icon name="Shield" size={18} /></div>
-          <div>
-            <div className="font-mono text-xs font-bold tracking-[0.25em] text-emerald-400">FRAGILE REPUBLIC</div>
-            <div className="text-[10px] text-slate-500">Stage 1 · Counter-Insurgency Command</div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-center">
-            <div className="text-[9px] uppercase tracking-wider text-slate-500">Date</div>
-            <div className="font-mono text-sm font-bold text-slate-100">{dateLabel(state.month).toUpperCase()}</div>
-          </div>
-          <button onClick={() => setRunning((v) => !v)} disabled={over || briefing}
-            className={'flex items-center gap-1 rounded-md px-3 py-2 text-xs font-bold ' + (over ? 'cursor-not-allowed bg-slate-800 text-slate-500' : running ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-emerald-600 text-white hover:bg-emerald-500')}>
-            <Icon name={running ? 'Pause' : 'Play'} size={14} />{running ? 'Pause' : 'Play'}
-          </button>
-          <div className="flex overflow-hidden rounded-md border border-slate-700">
-            {[1, 2, 3].map((n) => (
-              <button key={n} onClick={() => setSpeed(n)} className={'px-2.5 py-2 font-mono text-xs font-bold ' + (speed === n ? 'bg-emerald-700 text-white' : 'bg-slate-900 text-slate-400 hover:text-slate-200')}>{n}x</button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Meter label="Budget" icon="Wallet" value={'$' + state.budget.toFixed(1) + 'M'} delta={flows.budget.total} goodUp pct={Math.min(100, state.budget / 1.5)} bar={state.budget < 0 ? 'bg-red-500' : 'bg-emerald-500'}
-            tipTitle="Monthly budget" flow={flows.budget} extra={['Income scales with stabilized provinces (stability 75+) and international aid.']} />
-          <Meter label="Reputation" icon="Star" value={state.reputation.toFixed(1)} delta={flows.reputation.total} goodUp pct={state.reputation} bar={state.reputation < 25 ? 'bg-red-500' : state.reputation < 50 ? 'bg-amber-400' : 'bg-emerald-500'}
-            tipTitle="Monthly reputation" flow={flows.reputation} extra={['Game over at 0.']} />
-          <Meter label="Inflation" icon="TrendingUp" value={state.inflation.toFixed(1) + '%'} delta={flows.inflation.total} goodUp={false} pct={state.inflation} bar={state.inflation > 30 ? 'bg-red-500' : 'bg-amber-400'}
-            tipTitle="Monthly inflation" flow={flows.inflation} extra={['Initiative cost multiplier: ×' + costFactor.toFixed(2), 'Buying quickly spikes inflation instantly.']} align="right" />
-          <Meter label="Corruption" icon="Gavel" value={state.corruption.toFixed(1) + '%'} delta={flows.corruption.total} goodUp={false} pct={state.corruption} bar={state.corruption > 25 ? 'bg-red-500' : 'bg-amber-400'}
-            tipTitle="Monthly corruption" flow={flows.corruption} extra={['Oversight coverage: −' + Math.round(flows.oversight * 100) + '% growth', 'High corruption cuts reputation and donor aid.']} align="right" />
-        </div>
-
-        <div className="ml-auto hidden items-center gap-3 text-[11px] xl:flex">
-          <div className="text-center"><div className="font-mono text-sm font-bold text-emerald-300">{secure}/{VICTORY_TARGET}</div><div className="text-[9px] uppercase tracking-wider text-slate-500">Secure (90+)</div></div>
-          <div className="text-center"><div className="font-mono text-sm font-bold text-lime-300">{flows.stabilized}/25</div><div className="text-[9px] uppercase tracking-wider text-slate-500">Stabilized</div></div>
-          <div className="text-center"><div className="font-mono text-sm font-bold text-red-400">{flows.held}</div><div className="text-[9px] uppercase tracking-wider text-slate-500">Held</div></div>
-        </div>
-      </header>
-
-      {/* ---------------- MAIN ---------------- */}
-      <main className="grid min-h-0 flex-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
-        <section className="min-h-0 lg:overflow-y-auto">
-          <div className="flex flex-col gap-3 xl:flex-row">
-            <div className="min-w-0 flex-1">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Province map · Sector 5×5</div>
-                <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-red-500" />&lt;40</span>
-                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-amber-400" />40–74</span>
-                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-lime-400" />75+</span>
-                  <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-emerald-400" />100</span>
-                  <span className="flex items-center gap-1"><Icon name="EyeOff" size={10} />Fog &lt;40 intel</span>
-                </div>
-              </div>
-              <div className="mx-auto grid max-w-[700px] grid-cols-5 gap-1.5 sm:gap-2">
-                {state.regions.map((r) => <Tile key={r.id} r={r} selected={selected === r.id} onSelect={(id) => setSelected((cur) => (cur === id ? null : id))} />)}
-              </div>
-            </div>
-            <div className="w-full shrink-0 xl:w-72"><Inspector r={sel} state={state} /></div>
-          </div>
-        </section>
-        <aside className="min-h-[520px] lg:h-full lg:min-h-0"><Drawer state={state} dispatch={dispatch} tab={tab} setTab={setTab} scope={scope} setScope={setScope} selected={selected} /></aside>
-      </main>
-
-      {/* ---------------- TICKER ---------------- */}
-      <footer className="border-t border-emerald-900/60 bg-slate-950/95 px-3 py-2">
-        <div className="mb-1 flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-emerald-400">
-          <Icon name="Newspaper" size={12} />Tactical news ticker
-          <span className={'ml-1 inline-block h-1.5 w-1.5 rounded-full ' + (running && !over ? 'blink bg-red-500' : 'bg-slate-600')} />
-          <span className="text-slate-500">{running && !over ? 'LIVE' : 'PAUSED'}</span>
-        </div>
-        <div className="h-[4.6rem] overflow-hidden">
-          {state.news.slice(0, 4).map((n, i) => (
-            <div key={n.id} className={'flex gap-2 truncate text-xs leading-[1.15rem] ' + (i === 0 ? 'news-new ' : '') + (i > 0 ? 'opacity-' + (i === 1 ? '80' : i === 2 ? '60' : '40') : '')}>
-              <span className="shrink-0 font-mono text-slate-500">[{n.date}]</span>
-              <span className={'truncate ' + NEWS_TONE[n.tone]}>{n.text}</span>
-            </div>
-          ))}
-        </div>
-      </footer>
-
-      {/* ---------------- MODALS ---------------- */}
-      {briefing && (
-        <Modal>
-          <div className="mb-1 font-mono text-xs uppercase tracking-[0.3em] text-emerald-400">Stage 1 · January 2026</div>
-          <h1 className="mb-3 text-2xl font-bold text-slate-100">Fragile Republic</h1>
-          <p className="mb-3 text-sm text-slate-300">Insurgents hold the mountain provinces and the cities are restless. You have $42M, a 65 reputation and a government that leaks. Stabilize the Republic before the world stops believing in it.</p>
-          <ul className="mb-4 space-y-1.5 text-sm text-slate-300">
-            <li>• Fund initiatives. They roll out <b>province by province</b> over months, and the money is spent up front.</li>
-            <li>• Provinces gain stability only while <b>support exceeds hostility</b> and no insurgents are present.</li>
-            <li>• Below <b>40 intel</b> a province is fogged and you only see estimates. Fund representatives, towers or a census.</li>
-            <li>• Buying quickly spikes <b>inflation</b>, which raises every price. Unaudited spending feeds <b>corruption</b>, which drains reputation and donor aid.</li>
-            <li>• Where insurgents hold 60+ strength, only Security initiatives can deploy.</li>
-            <li>• Win: <b>{VICTORY_TARGET} provinces at 90+ stability</b>. Lose: reputation hits 0.</li>
-          </ul>
-          <button onClick={() => setBriefing(false)} className="w-full rounded-md bg-emerald-600 py-2.5 font-semibold text-white hover:bg-emerald-500">Take command (starts paused)</button>
-        </Modal>
-      )}
-      {over && (
-        <Modal>
-          <div className={'mb-1 font-mono text-xs uppercase tracking-[0.3em] ' + (state.status === 'won' ? 'text-emerald-400' : 'text-red-400')}>{state.status === 'won' ? 'Stage 1 complete' : 'Game over'}</div>
-          <h2 className="mb-2 text-2xl font-bold text-slate-100">{state.status === 'won' ? 'The Republic holds' : 'The mandate is lost'}</h2>
-          <p className="mb-3 text-sm text-slate-300">{state.endReason}</p>
-          <div className="mb-4 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-md bg-slate-900 p-2"><div className="font-mono text-lg text-slate-100">{dateLabel(state.month)}</div><div className="text-[10px] uppercase text-slate-500">Final date</div></div>
-            <div className="rounded-md bg-slate-900 p-2"><div className="font-mono text-lg text-slate-100">{secure}</div><div className="text-[10px] uppercase text-slate-500">Secure provinces</div></div>
-            <div className="rounded-md bg-slate-900 p-2"><div className="font-mono text-lg text-slate-100">${state.budget.toFixed(1)}M</div><div className="text-[10px] uppercase text-slate-500">Treasury</div></div>
-          </div>
-          <button onClick={restart} className="w-full rounded-md bg-emerald-600 py-2.5 font-semibold text-white hover:bg-emerald-500">New campaign</button>
-        </Modal>
-      )}
-    </div>
-  );
+function spawnBurst(x, y, color, n, spd) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = spd * (0.3 + Math.random() * 0.7);
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.5, t: 0, color, r: 1.5 + Math.random() * 2.5 });
+  }
+}
+function spawnRing(x, y, color) {
+  particles.push({ ring: true, x, y, life: 0.5, t: 0, color, r0: 6, r1: 60 });
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+/* --------------------------- Physics ------------------------------- */
+function collideSeg(b, x1, y1, x2, y2, rest) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy || 1;
+  let t = ((b.x - x1) * dx + (b.y - y1) * dy) / len2;
+  t = clamp(t, 0, 1);
+  const cx = x1 + t * dx, cy = y1 + t * dy;
+  let nx = b.x - cx, ny = b.y - cy;
+  let dist = Math.hypot(nx, ny);
+  if (dist < b.r) {
+    if (dist < 0.0001) { nx = 0; ny = -1; dist = 0.0001; }
+    nx /= dist; ny /= dist;
+    b.x += nx * (b.r - dist); b.y += ny * (b.r - dist);
+    const vn = b.vx * nx + b.vy * ny;
+    if (vn < 0) {
+      b.vx -= (1 + rest) * vn * nx;
+      b.vy -= (1 + rest) * vn * ny;
+      return Math.abs(vn);
+    }
+  }
+  return 0;
+}
+function collideCircle(b, cx, cy, cr, rest, boost) {
+  let nx = b.x - cx, ny = b.y - cy;
+  let dist = Math.hypot(nx, ny);
+  const min = b.r + cr;
+  if (dist < min) {
+    if (dist < 0.0001) { nx = 0; ny = -1; dist = 0.0001; }
+    nx /= dist; ny /= dist;
+    b.x += nx * (min - dist); b.y += ny * (min - dist);
+    const vn = b.vx * nx + b.vy * ny;
+    if (vn < 0) {
+      b.vx -= (1 + rest) * vn * nx;
+      b.vy -= (1 + rest) * vn * ny;
+      if (boost) {
+        const sp = Math.hypot(b.vx, b.vy);
+        const tgt = Math.max(sp, boost);
+        const cur = sp || 1;
+        b.vx = b.vx / cur * tgt; b.vy = b.vy / cur * tgt;
+      }
+      return Math.abs(vn);
+    }
+  }
+  return 0;
+}
+
+function stepPhysics(dt) {
+  // particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.t += dt;
+    if (p.t >= p.life) { particles.splice(i, 1); continue; }
+    if (!p.ring) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.vx *= 0.98; }
+  }
+  // bumpers pulse decay
+  for (const bm of level.bumpers) bm.pulse = Math.max(0, bm.pulse - dt * 3);
+  if (state !== 'play') return;
+
+  if (!ball.held) {
+    ball.vy += GRAV * dt;
+    // clamp speed
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (sp > MAX_SPEED) { ball.vx = ball.vx / sp * MAX_SPEED; ball.vy = ball.vy / sp * MAX_SPEED; }
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+
+    let impact = 0;
+    for (const w of level.walls) impact = Math.max(impact, collideSeg(ball, w.x1, w.y1, w.x2, w.y2, 0.72));
+    for (const p of level.pegs) impact = Math.max(impact, collideCircle(ball, p.x, p.y, p.r, 0.68));
+    for (const bm of level.bumpers) {
+      const v = collideCircle(ball, bm.x, bm.y, bm.r, 0.9, 1180);
+      if (v > 0) { bm.pulse = 1; Sound.bumper(); spawnRing(bm.x, bm.y, '#ff4fd8'); shake = Math.max(shake, 6); score += 25; }
+    }
+    for (const h of level.hazards) {
+      const d = Math.hypot(ball.x - h.x, ball.y - h.y);
+      if (d < ball.r + h.r * 0.85) {
+        Sound.hazard(); spawnBurst(ball.x, ball.y, '#ff3b5c', 22, 300); shake = Math.max(shake, 12);
+        resetBall(); return;
+      }
+    }
+    if (impact > 60) { Sound.bounce(impact); if (impact > 500) spawnBurst(ball.x, ball.y, '#9fd8ff', 4, 120); }
+
+    // stars
+    for (const s of level.stars) {
+      if (s.got) continue;
+      const d = Math.hypot(ball.x - s.x, ball.y - s.y);
+      if (d < ball.r + 16) {
+        s.got = true; starsCollected++; score += 250;
+        Sound.star(); spawnBurst(s.x, s.y, '#ffd34d', 20, 280); spawnRing(s.x, s.y, '#ffd34d');
+      }
+    }
+    // goal
+    const dg = Math.hypot(ball.x - level.goal.x, ball.y - level.goal.y);
+    if (dg < ball.r + level.goal.r * 0.62) { winLevel(); return; }
+
+    // trail
+    trail.push({ x: ball.x, y: ball.y });
+    if (trail.length > 26) trail.shift();
+
+    // idle / settle detection
+    if (Math.hypot(ball.vx, ball.vy) < 42) {
+      idleTimer += dt;
+      if (idleTimer > 0.7) resetBall();
+    } else idleTimer = 0;
+  }
+}
+
+function winLevel() {
+  ball.x = level.goal.x; ball.y = level.goal.y; ball.vx = 0; ball.vy = 0; ball.held = true;
+  earnedStars = starsCollected;
+  // save progress
+  const prevBest = save.best[levelIndex] || 0;
+  if (earnedStars > prevBest) save.best[levelIndex] = earnedStars;
+  if (levelIndex + 1 > save.unlocked) save.unlocked = Math.min(LEVELS.length - 1, levelIndex + 1);
+  persist();
+  state = 'win'; winAnim = 0;
+  Sound.win();
+  for (let k = 0; k < 5; k++) setTimeout(() => spawnBurst(level.goal.x + (Math.random() - .5) * 80, level.goal.y + (Math.random() - .5) * 80, '#4dffa6', 16, 320), k * 70);
+  spawnRing(level.goal.x, level.goal.y, '#4dffa6');
+  shake = Math.max(shake, 10);
+}
+
+/* --------------------------- Update -------------------------------- */
+function update(dt) {
+  time += dt;
+  shake = Math.max(0, shake - dt * 40);
+  hintPulse += dt;
+  for (const s of stars_bg) { s.y += s.s * dt; if (s.y > VH) { s.y = 0; s.x = Math.random() * VW; } }
+  if (state === 'play' || state === 'paused') {
+    acc += dt;
+    let guard = 0;
+    while (acc >= H && guard < 8) { stepPhysics(H); acc -= H; guard++; }
+    if (state === 'win') winAnim += dt;
+  } else if (state === 'win') {
+    winAnim += dt;
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.t += dt;
+      if (p.t >= p.life) particles.splice(i, 1);
+      else if (!p.ring) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.vx *= 0.98; }
+    }
+  }
+}
+
+/* --------------------------- Drawing ------------------------------- */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function drawStarShape(cx, cy, r, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = rot + i * (Math.PI * 2 / 5) - Math.PI / 2;
+    const a2 = a + Math.PI / 5;
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.lineTo(cx + Math.cos(a2) * r * 0.45, cy + Math.sin(a2) * r * 0.45);
+  }
+  ctx.closePath();
+}
+
+function bg() {
+  // deep gradient
+  const g = ctx.createRadialGradient(VW / 2, VH / 2, 80, VW / 2, VH / 2, VW * 0.8);
+  g.addColorStop(0, '#0b1030');
+  g.addColorStop(0.6, '#070a1c');
+  g.addColorStop(1, '#04050c');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  // nebula blobs
+  const neb = (x, y, r, c) => {
+    const n = ctx.createRadialGradient(x, y, 0, x, y, r);
+    n.addColorStop(0, c); n.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = n; ctx.fillRect(0, 0, VW, VH);
+  };
+  neb(VW * 0.2, VH * 0.25, 380, 'rgba(54,226,255,0.07)');
+  neb(VW * 0.82, VH * 0.7, 420, 'rgba(255,79,216,0.06)');
+  neb(VW * 0.6, VH * 0.15, 320, 'rgba(77,255,166,0.05)');
+  // starfield
+  for (const s of stars_bg) {
+    const a = 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(time * 2 + s.p));
+    ctx.fillStyle = 'rgba(200,225,255,' + a.toFixed(3) + ')';
+    ctx.fillRect(s.x, s.y, s.r, s.r);
+  }
+}
+
+function fieldFrame() {
+  // play-field backdrop
+  ctx.save();
+  rr(INSET, INSET, VW - INSET * 2, VH - INSET * 2, 18);
+  ctx.fillStyle = 'rgba(8,12,30,0.55)';
+  ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(90,150,255,0.35)';
+  ctx.shadowColor = 'rgba(80,160,255,0.5)'; ctx.shadowBlur = 16;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWalls() {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const w of level.walls) {
+    const isBound = (w.x1 === INSET || w.x2 === INSET || w.y1 === INSET || w.y2 === INSET);
+    ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2);
+    if (isBound) {
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(90,150,255,0.55)';
+      ctx.shadowColor = 'rgba(80,160,255,0.6)'; ctx.shadowBlur = 14;
+    } else {
+      ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(150,180,255,0.85)';
+      ctx.shadowColor = 'rgba(120,170,255,0.7)'; ctx.shadowBlur = 12;
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPegs() {
+  for (const p of level.pegs) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7);
+    ctx.fillStyle = 'rgba(159,216,255,0.9)';
+    ctx.shadowColor = 'rgba(120,190,255,0.9)'; ctx.shadowBlur = 16;
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.4, 0, 7);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.shadowBlur = 0; ctx.fill();
+    ctx.restore();
+  }
+}
+function drawBumpers() {
+  for (const bm of level.bumpers) {
+    ctx.save();
+    const pr = bm.r + bm.pulse * 8;
+    ctx.beginPath(); ctx.arc(bm.x, bm.y, pr, 0, 7);
+    ctx.fillStyle = 'rgba(255,79,216,0.18)';
+    ctx.shadowColor = 'rgba(255,79,216,0.9)'; ctx.shadowBlur = 22 + bm.pulse * 20;
+    ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,140,235,0.95)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(bm.x, bm.y, bm.r * 0.45, 0, 7);
+    ctx.fillStyle = 'rgba(255,200,245,0.9)'; ctx.shadowBlur = 10; ctx.fill();
+    ctx.restore();
+  }
+}
+function drawHazards() {
+  for (const h of level.hazards) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4 + h.p);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, 7);
+    ctx.fillStyle = 'rgba(255,59,92,' + (0.18 + pulse * 0.18).toFixed(3) + ')';
+    ctx.shadowColor = 'rgba(255,59,92,0.9)'; ctx.shadowBlur = 20;
+    ctx.fill();
+    // spiky ring
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,120,140,0.95)'; ctx.shadowBlur = 10;
+    const spikes = 10;
+    ctx.beginPath();
+    for (let i = 0; i <= spikes; i++) {
+      const a = i / spikes * Math.PI * 2;
+      const rr2 = h.r * (i % 2 ? 0.7 : 1.0);
+      const x = h.x + Math.cos(a) * rr2, y = h.y + Math.sin(a) * rr2;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawStars() {
+  for (const s of level.stars) {
+    if (s.got) continue;
+    const tw = 0.7 + 0.3 * Math.sin(time * 3 + s.p);
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.scale(tw, tw);
+    drawStarShape(0, 0, 15, time * 0.6);
+    ctx.fillStyle = '#ffd34d';
+    ctx.shadowColor = '#ffd34d'; ctx.shadowBlur = 22; ctx.fill();
+    ctx.restore();
+  }
+}
+function drawGoal() {
+  const g = level.goal;
+  ctx.save();
+  ctx.translate(g.x, g.y);
+  // swirling portal
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(0, 0, g.r - i * 9 + Math.sin(time * 2 + i) * 3, time * (1 + i * 0.5), time * (1 + i * 0.5) + Math.PI * 1.4);
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(77,255,166,0.8)';
+    ctx.shadowColor = 'rgba(77,255,166,0.9)'; ctx.shadowBlur = 18; ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(0, 0, g.r * 0.42, 0, 7);
+  ctx.fillStyle = 'rgba(77,255,166,0.25)'; ctx.shadowBlur = 24; ctx.fill();
+  ctx.restore();
+}
+function drawTrail() {
+  for (let i = 0; i < trail.length; i++) {
+    const t = trail[i]; const a = i / trail.length;
+    ctx.beginPath(); ctx.arc(t.x, t.y, BALL_R * a * 0.8, 0, 7);
+    ctx.fillStyle = 'rgba(54,226,255,' + (a * 0.35).toFixed(3) + ')';
+    ctx.fill();
+  }
+}
+function drawBall() {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL_R, 0, 7);
+  const g = ctx.createRadialGradient(ball.x - 4, ball.y - 4, 2, ball.x, ball.y, BALL_R);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#7df0ff'); g.addColorStop(1, '#1aa6e0');
+  ctx.fillStyle = g; ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 26; ctx.fill();
+  ctx.restore();
+}
+function drawPad() {
+  const p = level.pad;
+  ctx.save();
+  const pulse = 0.5 + 0.5 * Math.sin(hintPulse * 3);
+  ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7);
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(54,226,255,' + (0.4 + pulse * 0.4).toFixed(3) + ')';
+  ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 16; ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7);
+  ctx.fillStyle = 'rgba(54,226,255,0.9)'; ctx.fill();
+  ctx.restore();
+}
+function drawAim() {
+  if (!aiming) return;
+  const p = level.pad;
+  const dx = p.x - aim.x, dy = p.y - aim.y;
+  const d = Math.hypot(dx, dy);
+  if (d < MIN_PULL) return;
+  // band
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(aim.x, aim.y);
+  ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
+  ctx.strokeStyle = 'rgba(255,79,216,0.8)'; ctx.shadowColor = '#ff4fd8'; ctx.shadowBlur = 12; ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  // predicted trajectory
+  const speed = Math.min(d * PULL_K, MAX_LAUNCH);
+  let vx = dx / d * speed, vy = dy / d * speed, x = p.x, y = p.y;
+  ctx.save();
+  for (let i = 0; i < 80; i++) {
+    vy += GRAV * (1 / 60); x += vx * (1 / 60); y += vy * (1 / 60);
+    if (x < INSET + BALL_R || x > VW - INSET - BALL_R || y < INSET + BALL_R || y > VH - INSET - BALL_R) break;
+    if (i % 4 === 0) {
+      const a = 1 - i / 80;
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7);
+      ctx.fillStyle = 'rgba(125,240,255,' + (a * 0.8).toFixed(3) + ')';
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/* ----- icons (wordless UI) ----- */
+function iconPlay(x, y, s) { ctx.beginPath(); ctx.moveTo(x - s * 0.5, y - s * 0.6); ctx.lineTo(x + s * 0.6, y); ctx.lineTo(x - s * 0.5, y + s * 0.6); ctx.closePath(); ctx.fill(); }
+function iconPause(x, y, s) { const w = s * 0.28; ctx.fillRect(x - s * 0.4, y - s * 0.6, w, s * 1.2); ctx.fillRect(x + s * 0.4 - w, y - s * 0.6, w, s * 1.2); }
+function iconReplay(x, y, s) {
+  ctx.beginPath(); ctx.arc(x, y, s * 0.55, Math.PI * 0.35, Math.PI * 1.9); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + s * 0.5, y - s * 0.45); ctx.lineTo(x + s * 0.62, y + s * 0.05); ctx.lineTo(x + s * 0.12, y - s * 0.02); ctx.closePath(); ctx.fill();
+}
+function iconHouse(x, y, s) {
+  ctx.beginPath(); ctx.moveTo(x, y - s * 0.55); ctx.lineTo(x - s * 0.55, y - s * 0.05); ctx.lineTo(x + s * 0.55, y - s * 0.05); ctx.closePath(); ctx.fill();
+  ctx.fillRect(x - s * 0.38, y - s * 0.05, s * 0.76, s * 0.6);
+}
+function iconArrowR(x, y, s) { ctx.beginPath(); ctx.moveTo(x - s * 0.4, y - s * 0.45); ctx.lineTo(x + s * 0.25, y - s * 0.45); ctx.lineTo(x + s * 0.25, y - s * 0.65); ctx.lineTo(x + s * 0.65, y); ctx.lineTo(x + s * 0.25, y + s * 0.65); ctx.lineTo(x + s * 0.25, y + s * 0.45); ctx.lineTo(x - s * 0.4, y + s * 0.45); ctx.closePath(); ctx.fill(); }
+function iconArrowL(x, y, s) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); iconArrowR(0, 0, s); ctx.restore(); }
+function iconGear(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(time * 0.4);
+  for (let i = 0; i < 8; i++) { ctx.rotate(Math.PI / 4); ctx.fillRect(-s * 0.12, -s * 0.6, s * 0.24, s * 0.24); }
+  ctx.beginPath(); ctx.arc(0, 0, s * 0.42, 0, 7); ctx.fill();
+  ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.arc(0, 0, s * 0.18, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function iconLock(x, y, s) {
+  ctx.fillRect(x - s * 0.4, y - s * 0.1, s * 0.8, s * 0.55);
+  ctx.beginPath(); ctx.arc(x, y - s * 0.1, s * 0.28, Math.PI, 0); ctx.stroke();
+}
+function iconStar(x, y, s, filled) {
+  ctx.save(); ctx.translate(x, y);
+  drawStarShape(0, 0, s, -Math.PI / 2);
+  if (filled) { ctx.fillStyle = '#ffd34d'; ctx.shadowColor = '#ffd34d'; ctx.shadowBlur = 12; ctx.fill(); }
+  else { ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,211,77,0.5)'; ctx.stroke(); }
+  ctx.restore();
+}
+
+/* ----- HUD ----- */
+function drawHUD() {
+  // level pip (top-left)
+  ctx.save();
+  ctx.beginPath(); ctx.arc(70, 60, 22, 0, 7);
+  ctx.fillStyle = 'rgba(8,14,34,0.7)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(54,226,255,0.8)'; ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 10; ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = '#cdeaff'; ctx.font = 'bold 24px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(levelIndex + 1), 70, 62);
+  ctx.restore();
+
+  // score (top-center, digits only)
+  ctx.save();
+  ctx.fillStyle = 'rgba(180,220,255,0.9)'; ctx.font = 'bold 30px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText(String(score), VW / 2, 44);
+  ctx.restore();
+
+  // stars (top-right)
+  for (let i = 0; i < 3; i++) iconStar(VW - 150 + i * 44, 60, 15, i < starsCollected);
+
+  // pause + recall buttons (bottom)
+  drawIconButton('pause', 70, VH - 60, 46, iconPause);
+  drawIconButton('recall', VW - 70, VH - 60, 46, iconReplay);
+}
+
+function drawIconButton(id, x, y, s, icon) {
+  uiButtons.push({ id, x: x - s, y: y - s, w: s * 2, h: s * 2 });
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, s * 0.85, 0, 7);
+  ctx.fillStyle = 'rgba(10,16,38,0.75)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(120,170,255,0.6)'; ctx.shadowColor = 'rgba(80,160,255,0.6)'; ctx.shadowBlur = 10; ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = '#cfe6ff';
+  icon(x, y, s * 0.9);
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const a = 1 - p.t / p.life;
+    if (p.ring) {
+      const r = p.r0 + (p.r1 - p.r0) * (p.t / p.life);
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7);
+      ctx.lineWidth = 3 * a; ctx.strokeStyle = p.color; ctx.globalAlpha = a; ctx.stroke(); ctx.globalAlpha = 1;
+    } else {
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * a + 0.5, 0, 7);
+      ctx.fillStyle = p.color; ctx.globalAlpha = a; ctx.fill(); ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/* ----- menu / overlays ----- */
+function emblem(cx, cy, R) {
+  ctx.save(); ctx.translate(cx, cy);
+  // ring
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, 7);
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(54,226,255,0.7)'; ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 22; ctx.stroke();
+  // orbiting ball
+  const a = time * 1.1;
+  const ox = Math.cos(a) * R, oy = Math.sin(a) * R * 0.5;
+  ctx.beginPath(); ctx.arc(ox, oy, 12, 0, 7);
+  const g = ctx.createRadialGradient(ox - 3, oy - 3, 2, ox, oy, 12);
+  g.addColorStop(0, '#fff'); g.addColorStop(1, '#ff4fd8');
+  ctx.fillStyle = g; ctx.shadowColor = '#ff4fd8'; ctx.shadowBlur = 20; ctx.fill();
+  // core
+  ctx.beginPath(); ctx.arc(0, 0, 20, 0, 7);
+  const cg = ctx.createRadialGradient(-6, -6, 3, 0, 0, 20);
+  cg.addColorStop(0, '#fff'); cg.addColorStop(0.6, '#7df0ff'); cg.addColorStop(1, '#1aa6e0');
+  ctx.fillStyle = cg; ctx.shadowColor = '#36e2ff'; ctx.fill();
+  ctx.restore();
+}
+
+function wordButton(id, x, y, w, h, label, accent) {
+  uiButtons.push({ id, x: x - w / 2, y: y - h / 2, w, h });
+  ctx.save();
+  rr(x - w / 2, y - h / 2, w, h, h / 2);
+  const g = ctx.createLinearGradient(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+  g.addColorStop(0, accent[0]); g.addColorStop(1, accent[1]);
+  ctx.fillStyle = g; ctx.shadowColor = accent[1]; ctx.shadowBlur = 20; ctx.fill();
+  ctx.shadowBlur = 0; ctx.fillStyle = '#04060f'; ctx.font = 'bold 30px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y + 1);
+  ctx.restore();
+}
+
+function drawMenu() {
+  bg();
+  emblem(VW / 2, VH * 0.30, 90);
+  ctx.save();
+  ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 74px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 24;
+  ctx.fillText('NOVA', VW / 2, VH * 0.46);
+  ctx.restore();
+  wordButton('play', VW / 2, VH * 0.62, 280, 70, 'Play', ['#36e2ff', '#1aa6e0']);
+  wordButton('levels', VW / 2, VH * 0.62 + 96, 280, 60, 'Levels', ['#9b6bff', '#5a3fd8']);
+  wordButton('settings', VW / 2, VH * 0.62 + 176, 280, 60, 'Settings', ['#ff7bd0', '#d83fb0']);
+}
+
+function drawLevels() {
+  bg();
+  ctx.save();
+  ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 44px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 16; ctx.fillText('Levels', VW / 2, 90);
+  ctx.restore();
+  const cols = 4, rows = 3, cw = 230, ch = 150, gx = (VW - cols * cw) / (cols + 1), gy = 150;
+  for (let i = 0; i < LEVELS.length; i++) {
+    const c = i % cols, r = (i / cols) | 0;
+    const x = gx + c * (cw + gx) + cw / 2, y = gy + r * (ch + 30) + ch / 2;
+    const locked = i > save.unlocked;
+    uiButtons.push({ id: locked ? null : ('lvl' + i), x: x - cw / 2, y: y - ch / 2, w: cw, h: ch });
+    ctx.save();
+    rr(x - cw / 2, y - ch / 2, cw, ch, 18);
+    ctx.fillStyle = locked ? 'rgba(10,14,30,0.7)' : 'rgba(14,22,48,0.85)';
+    ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = locked ? 'rgba(80,100,150,0.4)' : 'rgba(90,160,255,0.6)';
+    ctx.shadowColor = locked ? 'transparent' : 'rgba(80,160,255,0.5)'; ctx.shadowBlur = 12; ctx.stroke();
+    ctx.shadowBlur = 0;
+    if (locked) {
+      ctx.fillStyle = 'rgba(150,170,210,0.6)'; iconLock(x, y - 6, 40);
+    } else {
+      emblem(x, y - 16, 30);
+      // stars
+      const best = save.best[i] || 0;
+      for (let k = 0; k < 3; k++) iconStar(x - 30 + k * 30, y + 40, 12, k < best);
+      ctx.fillStyle = 'rgba(200,225,255,0.8)'; ctx.font = 'bold 22px ui-monospace, monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x, y - 58);
+    }
+    ctx.restore();
+  }
+  drawIconButton('back', 70, 90, 40, iconArrowL);
+}
+
+function drawSettings() {
+  bg();
+  ctx.save();
+  ctx.fillStyle = '#eaf4ff'; ctx.font = 'bold 44px ui-sans-serif, system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 16; ctx.fillText('Settings', VW / 2, 100);
+  ctx.restore();
+  const rows = [
+    { id: 't_sound', label: 'Sound', on: Sound.isSfx() },
+    { id: 't_music', label: 'Music', on: Sound.isMusic() }
+  ];
+  let y = 230;
+  for (const row of rows) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(200,225,255,0.9)'; ctx.font = '30px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(row.label, VW / 2 - 200, y);
+    // toggle
+    const tw = 86, th = 44, tx = VW / 2 + 120, ty = y;
+    uiButtons.push({ id: row.id, x: tx - tw / 2, y: ty - th / 2, w: tw, h: th });
+    rr(tx - tw / 2, ty - th / 2, tw, th, th / 2);
+    ctx.fillStyle = row.on ? 'rgba(77,255,166,0.85)' : 'rgba(80,100,140,0.7)';
+    ctx.shadowColor = row.on ? 'rgba(77,255,166,0.7)' : 'transparent'; ctx.shadowBlur = 12; ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(row.on ? tx + tw / 2 - th / 2 : tx - tw / 2 + th / 2, ty, th / 2 - 5, 0, 7);
+    ctx.fillStyle = '#04060f'; ctx.fill();
+    ctx.restore();
+    y += 100;
+  }
+  // reset
+  wordButton('reset', VW / 2, y + 20, 260, 60, 'Reset Progress', ['#ff7b7b', '#d83f3f']);
+  drawIconButton('back', 70, 90, 40, iconArrowL);
+}
+
+function drawWin() {
+  // dim
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,6,14,0.55)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.restore();
+  const pop = Math.min(1, winAnim * 3);
+  ctx.save();
+  ctx.translate(VW / 2, VH * 0.4);
+  ctx.scale(pop, pop);
+  // earned stars
+  for (let i = 0; i < 3; i++) {
+    const got = i < earnedStars;
+    const dx = (i - 1) * 90;
+    const sc = got ? 1 + 0.15 * Math.sin(time * 4 + i) : 0.9;
+    ctx.save(); ctx.translate(dx, 0); ctx.scale(sc, sc);
+    iconStar(0, 0, 34, got);
+    ctx.restore();
+  }
+  ctx.restore();
+  // buttons
+  if (winAnim > 0.3) {
+    drawIconButton('replay', VW / 2 - 120, VH * 0.62, 54, iconReplay);
+    const last = levelIndex >= LEVELS.length - 1;
+    drawIconButton(last ? 'menu2' : 'next', VW / 2, VH * 0.62, 64, last ? iconHouse : iconArrowR);
+    drawIconButton('menu2b', VW / 2 + 120, VH * 0.62, 54, iconHouse);
+  }
+}
+
+function drawPaused() {
+  ctx.save(); ctx.fillStyle = 'rgba(4,6,14,0.6)'; ctx.fillRect(0, 0, VW, VH); ctx.restore();
+  // wordless pause glyph: glowing double bars in a ring
+  const cy = VH * 0.32;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(54,226,255,0.8)'; ctx.lineWidth = 3;
+  ctx.shadowColor = '#36e2ff'; ctx.shadowBlur = 22;
+  ctx.beginPath(); ctx.arc(VW / 2, cy, 54, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#eaf4ff';
+  iconPause(VW / 2, cy, 46);
+  ctx.restore();
+  drawIconButton('resume', VW / 2 - 130, VH * 0.52, 60, iconPlay);
+  drawIconButton('restart', VW / 2, VH * 0.52, 60, iconReplay);
+  drawIconButton('menu3', VW / 2 + 130, VH * 0.52, 60, iconHouse);
+}
+
+function render() {
+  uiButtons = [];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#04050c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offX * dpr, offY * dpr);
+
+  if (state === 'menu') { drawMenu(); return; }
+  if (state === 'levels') { drawLevels(); return; }
+  if (state === 'settings') { drawSettings(); return; }
+
+  // play / paused / win share the field
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  bg();
+  fieldFrame();
+  drawWalls();
+  drawGoal();
+  drawStars();
+  drawPegs();
+  drawBumpers();
+  drawHazards();
+  drawTrail();
+  drawPad();
+  if (state === 'play') drawAim();
+  drawBall();
+  drawParticles();
+  ctx.restore();
+
+  drawHUD();
+  if (state === 'paused') drawPaused();
+  if (state === 'win') drawWin();
+}
+
+/* --------------------------- Input --------------------------------- */
+function toVirtual(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: (clientX - rect.left - offX) / scale, y: (clientY - rect.top - offY) / scale };
+}
+function onDown(vx, vy) {
+  Sound.resume();
+  for (const b of uiButtons) {
+    if (b.id && inRect(vx, vy, b)) { onButton(b.id); return; }
+  }
+  if (state === 'play' && ball.held && vx > INSET && vx < VW - INSET && vy > INSET && vy < VH - INSET) {
+    aiming = true; aim.x = vx; aim.y = vy;
+  }
+}
+function onMove(vx, vy) { if (aiming) { aim.x = vx; aim.y = vy; } }
+function onUp() { if (aiming) launch(); }
+
+function onButton(id) {
+  Sound.ui();
+  switch (id) {
+    case 'play': startLevel(Math.min(save.unlocked, LEVELS.length - 1)); break;
+    case 'levels': state = 'levels'; break;
+    case 'settings': state = 'settings'; break;
+    case 'back': state = 'menu'; break;
+    case 't_sound': Sound.setSfx(!Sound.isSfx()); break;
+    case 't_music': Sound.setMusic(!Sound.isMusic()); break;
+    case 'reset': save = { unlocked: 0, best: {}, settings: { sound: Sound.isSfx(), music: Sound.isMusic() } }; persist(); break;
+    case 'pause': state = 'paused'; break;
+    case 'recall': if (level) resetBall(); break;
+    case 'resume': state = 'play'; break;
+    case 'restart': startLevel(levelIndex); break;
+    case 'menu2': case 'menu2b': case 'menu3': state = 'levels'; break;
+    case 'replay': startLevel(levelIndex); break;
+    case 'next': startLevel(Math.min(LEVELS.length - 1, levelIndex + 1)); break;
+    default:
+      if (id && id.startsWith('lvl')) { const i = parseInt(id.slice(3), 10); startLevel(i); }
+  }
+}
+
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); const v = toVirtual(e.clientX, e.clientY); onDown(v.x, v.y); });
+canvas.addEventListener('pointermove', e => { const v = toVirtual(e.clientX, e.clientY); onMove(v.x, v.y); });
+window.addEventListener('pointerup', e => { onUp(); });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+/* --------------------------- Loop ---------------------------------- */
+let last = performance.now();
+function frame(now) {
+  let dt = (now - last) / 1000; last = now;
+  dt = Math.min(dt, 0.05);
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
