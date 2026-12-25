@@ -175,7 +175,7 @@ const Sound = (function () {
 // Boundary is added automatically. Goals are kept in open space so every level is solvable.
 function L(o) { return o; }
 const LEVELS = [
-  L({ pad: { x: 200, y: 610 }, goal: { x: 1040, y: 180, r: 48 },
+  L({ pad: { x: 200, y: 470 }, goal: { x: 1040, y: 180, r: 48 },
     stars: [{ x: 640, y: 300 }, { x: 880, y: 360 }, { x: 980, y: 520 }],
     pegs: [], bumpers: [], hazards: [], walls: [] }),
 
@@ -184,19 +184,19 @@ const LEVELS = [
     pegs: [{ x: 640, y: 380, r: 18 }], bumpers: [], hazards: [],
     walls: [{ x1: 500, y1: 470, x2: 900, y2: 470 }] }),
 
-  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 160, r: 46 },
+  L({ pad: { x: 200, y: 470 }, goal: { x: 1080, y: 160, r: 46 },
     stars: [{ x: 520, y: 300 }, { x: 820, y: 250 }, { x: 1000, y: 420 }],
     pegs: [{ x: 400, y: 480, r: 16 }], bumpers: [{ x: 760, y: 430, r: 30 }],
     hazards: [], walls: [] }),
 
-  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 200, r: 46 },
+  L({ pad: { x: 200, y: 470 }, goal: { x: 1080, y: 200, r: 46 },
     stars: [{ x: 420, y: 330 }, { x: 760, y: 300 }, { x: 980, y: 420 }],
     pegs: [], bumpers: [], hazards: [{ x: 640, y: 430, r: 34 }], walls: [] }),
 
-  L({ pad: { x: 160, y: 610 }, goal: { x: 1120, y: 160, r: 44 },
-    stars: [{ x: 400, y: 300 }, { x: 820, y: 300 }, { x: 1000, y: 500 }],
+  L({ pad: { x: 200, y: 470 }, goal: { x: 1120, y: 160, r: 44 },
+    stars: [{ x: 400, y: 300 }, { x: 820, y: 150 }, { x: 1000, y: 140 }],
     pegs: [], bumpers: [], hazards: [{ x: 920, y: 620, r: 30 }],
-    walls: [{ x1: 640, y1: INSET, x2: 640, y2: 420 }, { x1: 640, y1: 520, x2: 640, y2: VH - INSET }] }),
+    walls: [{ x1: 640, y1: INSET, x2: 640, y2: 120 }, { x1: 640, y1: 220, x2: 640, y2: VH - INSET }] }),
 
   L({ pad: { x: 160, y: 620 }, goal: { x: 1120, y: 560, r: 44 },
     stars: [{ x: 360, y: 260 }, { x: 640, y: 200 }, { x: 980, y: 420 }],
@@ -204,7 +204,7 @@ const LEVELS = [
     hazards: [{ x: 560, y: 600, r: 28 }],
     walls: [{ x1: 700, y1: 460, x2: 1100, y2: 460 }] }),
 
-  L({ pad: { x: 200, y: 610 }, goal: { x: 1080, y: 160, r: 44 },
+  L({ pad: { x: 200, y: 470 }, goal: { x: 1080, y: 160, r: 44 },
     stars: [{ x: 400, y: 300 }, { x: 900, y: 300 }, { x: 1040, y: 420 }],
     pegs: [{ x: 670, y: 300, r: 16 }], bumpers: [{ x: 300, y: 360, r: 24 }],
     hazards: [{ x: 520, y: 420, r: 30 }, { x: 820, y: 420, r: 30 }], walls: [] }),
@@ -219,7 +219,7 @@ const LEVELS = [
     pegs: [], bumpers: [{ x: 420, y: 430, r: 24 }, { x: 680, y: 300, r: 24 }, { x: 940, y: 430, r: 24 }],
     hazards: [{ x: 560, y: 600, r: 26 }], walls: [] }),
 
-  L({ pad: { x: 160, y: 610 }, goal: { x: 1120, y: 160, r: 42 },
+  L({ pad: { x: 200, y: 470 }, goal: { x: 1120, y: 160, r: 42 },
     stars: [{ x: 350, y: 250 }, { x: 760, y: 200 }, { x: 1020, y: 420 }],
     pegs: [{ x: 600, y: 520, r: 14 }], bumpers: [{ x: 360, y: 380, r: 24 }],
     hazards: [{ x: 700, y: 460, r: 28 }],
@@ -229,9 +229,9 @@ const LEVELS = [
     stars: [{ x: 250, y: 200 }, { x: 700, y: 560 }, { x: 1000, y: 300 }],
     pegs: [{ x: 1050, y: 430, r: 14 }], bumpers: [{ x: 300, y: 560, r: 22 }],
     hazards: [{ x: 650, y: 200, r: 26 }],
-    walls: [{ x1: 400, y1: INSET, x2: 400, y2: 400 }, { x1: 400, y1: 400, x2: 900, y2: 400 }, { x1: 900, y1: 400, x2: 900, y2: VH - INSET }] }),
+    walls: [{ x1: 400, y1: INSET, x2: 400, y2: 240 }, { x1: 400, y1: 400, x2: 900, y2: 400 }, { x1: 900, y1: 400, x2: 900, y2: VH - INSET }] }),
 
-  L({ pad: { x: 640, y: 640 }, goal: { x: 640, y: 120, r: 46 },
+  L({ pad: { x: 640, y: 470 }, goal: { x: 640, y: 120, r: 46 },
     stars: [{ x: 640, y: 460 }, { x: 360, y: 200 }, { x: 920, y: 200 }],
     pegs: [{ x: 640, y: 300, r: 16 }],
     bumpers: [{ x: 400, y: 360, r: 24 }, { x: 880, y: 360, r: 24 }],
